@@ -1,0 +1,16 @@
+{{define "base"}}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    {{template "head" .}}
+</head>
+<body>
+    <div class="container">
+        {{template "main" .}}
+    </div>
+
+    {{template "password-modal" .}}
+    {{template "footer" .}}
+</body>
+</html>
+{{end}}
