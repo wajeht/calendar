@@ -1,11 +1,18 @@
 <!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Calendar</title>
-</head>
-<body>
+<html lang="en" data-theme="light">
 
-</body>
+  <%- include('partials/head.html') %>
+
+  <body style="display: flex; flex-direction: column; min-height: 100vh; gap: 30px; position: relative;">
+
+      <main style="display: flex; justify-content: center; align-items: center; flex: 1">
+
+        <%- body %>
+
+      </main>
+
+      <%- include('partials/footer.html') %>
+
+  </body>
+
 </html>
