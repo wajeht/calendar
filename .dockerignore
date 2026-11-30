@@ -1,0 +1,9 @@
+.git
+.env*
+node_modules
+src/db/sqlite/*
+!src/db/sqlite/.gitkeep
+
+# The Vue build regenerates these files.
+public/assets
+public/index.html
