@@ -7,7 +7,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certifi
 WORKDIR /usr/src/app
 
 COPY package.json package-lock.json ./
-RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
+# better-sqlite3 v13+ ships prebuilt binaries in the package, so no lifecycle
+# scripts are needed. Keeping scripts off avoids requiring a Python/C++
+# toolchain in the image just to run node-gyp.
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund --ignore-scripts
 
 # Vite imports the shared config. Server-only changes can reuse the Vue build.
 COPY vite.config.ts ./
@@ -23,8 +26,7 @@ RUN apk add --no-cache curl sqlite
 WORKDIR /usr/src/app
 
 COPY package.json package-lock.json ./
-RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --no-audit --no-fund && \
-    npm rebuild better-sqlite3 --ignore-scripts=false
+RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --no-audit --no-fund --ignore-scripts
 
 # COPY --link requires numeric ownership. The Node image uses 1000:1000 for node.
 COPY --link --chown=1000:1000 --exclude=vue src ./src
