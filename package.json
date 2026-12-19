@@ -82,5 +82,8 @@
         "node": ">=26.1.0",
         "npm": ">=11.0.0"
     },
-    "packageManager": "npm@12.2.3"
+    "packageManager": "npm@12.2.3",
+    "allowScripts": {
+        "better-sqlite3": true
+    }
 }
