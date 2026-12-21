@@ -19,6 +19,9 @@ COPY src/vue ./src/vue
 
 RUN npm run build
 
+COPY src ./src
+RUN rm -rf ./src/vue
+
 FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS production
 
 RUN apk add --no-cache curl sqlite
@@ -29,7 +32,7 @@ COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --no-audit --no-fund --ignore-scripts
 
 # COPY --link requires numeric ownership. The Node image uses 1000:1000 for node.
-COPY --link --chown=1000:1000 --exclude=vue src ./src
+COPY --from=builder --chown=1000:1000 /usr/src/app/src ./src
 COPY --link --chown=1000:1000 public ./public
 COPY --link --from=builder --chown=1000:1000 /usr/src/app/public ./public
 

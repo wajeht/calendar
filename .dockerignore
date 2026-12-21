@@ -7,3 +7,4 @@ src/db/sqlite/*
 # The Vue build regenerates these files.
 public/assets
 public/index.html
+.forgejo
