@@ -61,10 +61,8 @@ down:
 	@docker compose -f docker-compose.dev.yml down
 
 clean:
-	@docker compose -f docker-compose.dev.yml down --rmi all --volumes --remove-orphans
-	@docker system prune -a -f
-	@docker volume prune -f
-	@docker network prune -f
+	@docker ps -a --filter "ancestor=calendar" -q | xargs -r docker rm -f
+	@docker rmi calendar 2>/dev/null || true
 
 kill-eighty:
 	kill -9 $(sudo lsof -t -i :80)
