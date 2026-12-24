@@ -12,53 +12,26 @@ fix-git:
 	@git commit -m "Untrack files in .gitignore"
 
 test:
-	@make test-unit
-	@make test-browser
-
-test-unit:
-	@docker compose -f docker-compose.dev.yml exec bang npm run test
-
-test-coverage:
-	@docker compose -f docker-compose.dev.yml exec bang npm run test:coverage
-
-test-browser:
-	@docker compose -f docker-compose.dev.yml exec bang npm run test:browser:headless
+	@npm run test
 
 format:
-	@docker compose -f docker-compose.dev.yml exec bang npm run format
+	@npm run format
 
 lint:
-	@docker compose -f docker-compose.dev.yml exec bang npm run lint
-
-shell:
-	@docker compose -f docker-compose.dev.yml exec bang sh
+	@npm run lint
 
 db-migrate:
-	@docker compose -f docker-compose.dev.yml exec bang npm run db:migrate:latest
+	@npm run db:migrate:latest
 
 db-rollback:
-	@docker compose -f docker-compose.dev.yml exec bang npm run db:migrate:rollback
-
-db-seed:
-	@docker compose -f docker-compose.dev.yml exec bang npm run db:seed:run
+	@npm run db:migrate:rollback
 
 db-reset:
 	make db-rollback
 	make db-migrate
-	make db-seed
 
 up:
-	@rm -rf ./src/db/sqlite/*sqlite*
-	@docker compose -f docker-compose.dev.yml up
-
-up-d:
-	@docker compose -f docker-compose.dev.yml up -d
-
-log:
-	@docker compose -f docker-compose.dev.yml logs -f
-
-down:
-	@docker compose -f docker-compose.dev.yml down
+	@npm run dev
 
 clean:
 	@docker ps -a --filter "ancestor=calendar" -q | xargs -r docker rm -f
