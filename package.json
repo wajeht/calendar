@@ -23,7 +23,7 @@
     "scripts": {
         "dev": "APP_ENV=development bun --watch src/dev.ts",
         "build": "bun build.ts",
-        "start": "APP_ENV=production bun src/server.ts",
+        "start": "APP_ENV=production dist/calendar",
         "check": "bun run typecheck && bun run lint && bun run format:check && bun run test && bun run test:browser",
         "typecheck": "bun check --no-script",
         "lint": "bun lint",
@@ -35,7 +35,7 @@
         "test:browser": "bun run build && bun --bun playwright test",
         "db:generate": "bun --bun drizzle-kit generate",
         "db:migrate": "bun src/db/migrate.ts",
-        "db:reset:password": "bun src/db/reset-password.ts"
+        "db:reset:password": "bun src/server.ts reset-password"
     },
     "dependencies": {
         "@fullcalendar/core": "7.0.0-rc.0",

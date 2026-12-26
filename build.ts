@@ -54,3 +54,15 @@ const missingStyles = client.outputs
     .filter((url) => url.endsWith(".css") && !index.includes(url))
     .map((url) => `<link rel="stylesheet" crossorigin href="${url}">`);
 await indexFile.write(index.replace("</head>", `${missingStyles.join("")}</head>`));
+
+await Bun.build({
+    entrypoints: ["src/server.ts"],
+    minify: true,
+    compile: {
+        aot: true,
+        trim: true,
+        autoloadDotenv: true,
+        assets: [clientDirectory, "src/db/migrations"],
+        outfile: "dist/calendar",
+    },
+});

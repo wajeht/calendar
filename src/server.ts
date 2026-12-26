@@ -1,5 +1,6 @@
 import { createApp, type AppType } from "./app.js";
 import { createContext, type AppContext } from "./context.js";
+import { resetPassword } from "./db/reset-password.js";
 import { errorMessage } from "./errors.js";
 
 export interface ServerInfo {
@@ -99,4 +100,8 @@ export async function runApplication(development?: DevelopmentClient): Promise<v
     });
 }
 
-if (import.meta.main) await runApplication();
+if (import.meta.main) {
+    // The Docker image only has this executable, so it also has to do maintenance.
+    if (process.argv[2] === "reset-password") await resetPassword();
+    else await runApplication();
+}
