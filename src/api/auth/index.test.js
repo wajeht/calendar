@@ -1,5 +1,5 @@
 import { setupTestServer, setupAuthenticatedTestServer } from "../../utils/test-utils.js";
-import { describe, it, beforeAll, beforeEach, afterEach, expect } from "vite-plus/test";
+import { describe, it, beforeAll, beforeEach, afterEach, expect } from "bun:test";
 
 describe("Auth", () => {
     const server = setupTestServer();

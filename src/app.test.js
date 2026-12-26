@@ -1,5 +1,5 @@
 import request from "supertest";
-import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { createApp } from "./app.js";
 
 describe("static cache policy", () => {

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vite-plus/test";
+import { describe, it, expect, beforeEach, afterEach } from "bun:test";
 import { createUtils } from "./utils.js";
 import { createLogger } from "./logger.js";
 import { ConfigurationError, ValidationError } from "../errors.js";

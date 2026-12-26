@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vite-plus/test";
+import { describe, it, expect, beforeEach } from "bun:test";
 import { setupAuthenticatedTestServer } from "../../utils/test-utils.js";
 
 describe("Feed Router", () => {

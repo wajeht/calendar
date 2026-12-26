@@ -1,5 +1,5 @@
 import request from "supertest";
-import { beforeAll, afterAll } from "vite-plus/test";
+import { beforeAll, afterAll } from "bun:test";
 
 const emptyCalendarIcs = `BEGIN:VCALENDAR
 VERSION:2.0

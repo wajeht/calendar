@@ -1,4 +1,4 @@
-import { describe, it, beforeAll, afterAll, afterEach, expect, vi } from "vite-plus/test";
+import { describe, it, beforeAll, afterAll, afterEach, expect, vi } from "bun:test";
 import { createTestServer, setupAuthenticatedTestServer } from "../../utils/test-utils.js";
 
 async function flushBackgroundFetch() {

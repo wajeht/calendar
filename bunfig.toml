@@ -12,3 +12,6 @@ ignorePatterns = ["public/"]
 
 [lint.categories]
 correctness = "error"
+
+[test]
+preload = ["./src/test/setup.js"]

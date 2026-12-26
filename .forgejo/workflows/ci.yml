@@ -10,7 +10,7 @@ jobs:
         name: Test
         uses: wajeht/workflows/.forgejo/workflows/bun.yml@56c22746fb2f854b7082301eb2bf795b4ceb9606
         with:
-            scripts: check test
+            scripts: lint format:check test build
 
     image:
         needs: check

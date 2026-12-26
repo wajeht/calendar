@@ -40,8 +40,8 @@
         "lint": "bun lint",
         "format:check": "bun fmt --check",
         "format": "bun fmt",
-        "test": "bun --bun vp test run",
-        "test:watch": "bun --bun vp test"
+        "test": "bun test",
+        "test:watch": "bun test --watch"
     },
     "dependencies": {
         "@fullcalendar/core": "7.0.0-rc.0",
