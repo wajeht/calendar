@@ -571,8 +571,8 @@ describe("Auth", () => {
         const DAY = 24 * 60 * 60 * 1000;
 
         function createSignedSession(createdAt, activeAt) {
-            const token = server.ctx.utils.createSessionToken(createdAt);
-            const activity = server.ctx.utils.createSessionActivity(token, activeAt);
+            const token = server.ctx.sessions.create(createdAt);
+            const activity = server.ctx.sessions.createActivity(token, activeAt);
             return { token, activity };
         }
 

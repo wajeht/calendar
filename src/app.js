@@ -88,7 +88,20 @@ export async function createApp(customConfig = {}) {
 
             next();
         })
-        .use(ctx.logger.middleware())
+        .use((req, res, next) => {
+            const start = Date.now();
+            const fields = {
+                request_id: req.get("x-request-id") || `req_${Bun.randomUUIDv7()}`,
+                method: req.method,
+                path: req.path,
+            };
+            ctx.logger.withContext(fields, () => {
+                res.on("finish", () =>
+                    ctx.logger.info("request", { status: res.statusCode, ms: Date.now() - start }),
+                );
+                next();
+            });
+        })
         .use(cookieParser())
         .use(express.json({ limit: ctx.config.app.jsonLimit }))
         .use(
@@ -124,6 +137,9 @@ export async function createApp(customConfig = {}) {
                 models: ctx.models,
                 services: ctx.services,
                 middleware: ctx.middleware,
+                sessions: ctx.sessions,
+                passwords: ctx.passwords,
+                captcha: ctx.captcha,
                 utils: ctx.utils,
                 logger: ctx.logger,
                 config: ctx.config,

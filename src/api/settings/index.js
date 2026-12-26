@@ -119,7 +119,7 @@ export function createSettingsRouter(dependencies = {}) {
     });
 
     router.post("/feed-token/regenerate", requireAuth, async (_req, res) => {
-        const token = utils.generateSecureToken(48);
+        const token = crypto.getRandomValues(new Uint8Array(48)).toHex();
         await models.settings.set("feed_token", token);
 
         const feedCalendars = (await models.settings.get("feed_calendars")) || [];

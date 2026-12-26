@@ -259,8 +259,20 @@ export function errorHandler(dependencies = {}) {
 }
 
 export function createRouter(dependencies = {}) {
-    const { models, services, middleware, utils, logger, config, errors, validators, db } =
-        dependencies;
+    const {
+        models,
+        services,
+        middleware,
+        sessions,
+        passwords,
+        captcha,
+        utils,
+        logger,
+        config,
+        errors,
+        validators,
+        db,
+    } = dependencies;
 
     if (!errors) throw new Error("Errors required for router");
     const { ConfigurationError } = errors;
@@ -277,7 +289,9 @@ export function createRouter(dependencies = {}) {
     router.use(
         "/api/auth",
         createAuthRouter({
-            utils,
+            sessions,
+            passwords,
+            captcha,
             logger,
             config,
             errors,
@@ -291,6 +305,7 @@ export function createRouter(dependencies = {}) {
     router.use(
         "/api/calendars",
         createCalendarRouter({
+            sessions,
             utils,
             logger,
             errors,

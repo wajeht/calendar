@@ -1,14 +1,22 @@
-import crypto from "node:crypto";
 import express from "express";
 
 export function createAuthRouter(dependencies = {}) {
-    const { middleware, utils, logger, config, errors, validators, models, services } =
-        dependencies;
+    const {
+        middleware,
+        sessions,
+        passwords,
+        captcha,
+        logger,
+        config,
+        errors,
+        validators,
+        models,
+        services,
+    } = dependencies;
 
     if (!errors) throw new Error("Errors required for auth router");
     const { ConfigurationError } = errors;
 
-    if (!utils) throw new ConfigurationError("Utils required for auth router");
     if (!logger) throw new ConfigurationError("Logger required for auth router");
     if (!config) throw new ConfigurationError("Config required for auth router");
     if (!models) throw new ConfigurationError("Models required for auth router");
@@ -37,13 +45,13 @@ export function createAuthRouter(dependencies = {}) {
 
     function capContext() {
         return {
-            enabled: utils.isCapEnabled(),
-            apiEndpoint: `${config.cap.apiUrl}/${config.cap.siteKey}/`,
+            enabled: captcha.enabled,
+            apiEndpoint: captcha.apiEndpoint,
         };
     }
 
     function hashContextVersion(parts) {
-        return `ctx_${crypto.createHash("sha256").update(parts.join("\n")).digest("hex").slice(0, 24)}`;
+        return `ctx_${new Bun.CryptoHasher("sha256").update(parts.join("\n")).digest("hex").slice(0, 24)}`;
     }
 
     async function getContextVersion(isAuthenticated) {
@@ -133,7 +141,7 @@ export function createAuthRouter(dependencies = {}) {
             throw new ValidationError({ password: "Application password not configured" });
         }
 
-        const isPasswordValid = await utils.verifyPassword(password, currentPasswordHash);
+        const isPasswordValid = await passwords.verify(password, currentPasswordHash);
         if (!isPasswordValid) {
             const newFailedAttempts = failedAttempts + 1;
 
@@ -168,8 +176,8 @@ export function createAuthRouter(dependencies = {}) {
         res.clearCookie("locked_until", { path: "/" });
 
         const now = Date.now();
-        const sessionToken = utils.createSessionToken(now);
-        const sessionActivity = utils.createSessionActivity(sessionToken, now);
+        const sessionToken = sessions.create(now);
+        const sessionActivity = sessions.createActivity(sessionToken, now);
 
         const cookieOptions = {
             httpOnly: true,
@@ -219,7 +227,10 @@ export function createAuthRouter(dependencies = {}) {
     });
 
     router.get("/me", async (req, res) => {
-        const isAuthenticated = utils.isAuthenticated(req);
+        const isAuthenticated = sessions.isValid(
+            req.cookies.session_token,
+            req.cookies.session_activity,
+        );
         const version = await getContextVersion(isAuthenticated);
         const clientVersion = typeof req.query.version === "string" ? req.query.version : null;
 
@@ -268,6 +279,12 @@ export function createAuthRouter(dependencies = {}) {
             });
         }
 
+        if (passwords.isTooLong(password)) {
+            throw new ValidationError({
+                password: "Password is too long (maximum 72 bytes when UTF-8 encoded)",
+            });
+        }
+
         const existingPassword = await models.settings.get("app_password");
         if (existingPassword) {
             throw new ValidationError({
@@ -275,7 +292,7 @@ export function createAuthRouter(dependencies = {}) {
             });
         }
 
-        const hashedPassword = await utils.hashPassword(password);
+        const hashedPassword = await passwords.hash(password);
         await models.settings.set("app_password", hashedPassword);
 
         logger.info("initial password configured");
@@ -318,6 +335,12 @@ export function createAuthRouter(dependencies = {}) {
             });
         }
 
+        if (passwords.isTooLong(newPassword)) {
+            throw new ValidationError({
+                newPassword: "Password is too long (maximum 72 bytes when UTF-8 encoded)",
+            });
+        }
+
         const storedPasswordHash = await models.settings.get("app_password");
         if (!storedPasswordHash) {
             throw new ValidationError({
@@ -325,17 +348,14 @@ export function createAuthRouter(dependencies = {}) {
             });
         }
 
-        const isCurrentPasswordValid = await utils.verifyPassword(
-            currentPassword,
-            storedPasswordHash,
-        );
+        const isCurrentPasswordValid = await passwords.verify(currentPassword, storedPasswordHash);
         if (!isCurrentPasswordValid) {
             throw new ValidationError({
                 currentPassword: "Current password is incorrect",
             });
         }
 
-        const hashedNewPassword = await utils.hashPassword(newPassword);
+        const hashedNewPassword = await passwords.hash(newPassword);
         await models.settings.set("app_password", hashedNewPassword);
 
         logger.info("password changed");

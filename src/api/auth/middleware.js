@@ -1,10 +1,9 @@
 export function createAuthMiddleware(dependencies = {}) {
-    const { utils, errors, config } = dependencies;
+    const { sessions, captcha, errors, config } = dependencies;
 
     if (!errors) throw new Error("Errors required for auth middleware");
     const { ConfigurationError, AuthenticationError, ValidationError } = errors;
 
-    if (!utils) throw new ConfigurationError("Utils required for auth middleware");
     if (!config) throw new ConfigurationError("Config required for auth middleware");
 
     const cookieOptions = {
@@ -21,13 +20,13 @@ export function createAuthMiddleware(dependencies = {}) {
                 const token = req.cookies?.session_token || null;
                 const lastActivity = req.cookies?.session_activity || null;
 
-                if (!token || !utils.validateSessionToken(token, lastActivity)) {
+                if (!token || !sessions.isValid(token, lastActivity)) {
                     throw new AuthenticationError();
                 }
 
                 // Sliding session: extend cookies on each authenticated request
                 const now = Date.now();
-                const sessionActivity = utils.createSessionActivity(token, now);
+                const sessionActivity = sessions.createActivity(token, now);
                 res.cookie("session_token", token, {
                     ...cookieOptions,
                     maxAge: config.auth.absoluteTimeout,
@@ -43,7 +42,7 @@ export function createAuthMiddleware(dependencies = {}) {
 
         verifyCaptcha() {
             return async (req, _res, next) => {
-                if (!utils.isCapEnabled()) {
+                if (!captcha.enabled) {
                     return next();
                 }
 
@@ -54,8 +53,7 @@ export function createAuthMiddleware(dependencies = {}) {
                     });
                 }
 
-                const outcome = await utils.verifyCapToken(capToken);
-                if (!outcome.success) {
+                if (!(await captcha.verify(capToken))) {
                     throw new ValidationError({ password: "Captcha verification failed" });
                 }
 

@@ -1,7 +1,8 @@
 import express from "express";
 
 export function createCalendarRouter(dependencies = {}) {
-    const { models, services, middleware, utils, logger, errors, validators } = dependencies;
+    const { models, services, middleware, sessions, utils, logger, errors, validators } =
+        dependencies;
 
     if (!errors) throw new Error("Errors required for calendar router");
     const { ConfigurationError } = errors;
@@ -19,7 +20,10 @@ export function createCalendarRouter(dependencies = {}) {
     const requireAuth = middleware.auth.requireAuth();
 
     router.get("/", async (req, res) => {
-        const isAuthenticated = utils.isAuthenticated(req);
+        const isAuthenticated = sessions.isValid(
+            req.cookies.session_token,
+            req.cookies.session_activity,
+        );
 
         const calendars = await models.calendar.getAllForAccess(isAuthenticated);
 

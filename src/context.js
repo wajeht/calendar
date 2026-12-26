@@ -13,7 +13,10 @@ import { createConfiguration } from "./config.js";
 import { createDatabase } from "./db/db.js";
 import { createCronService } from "./cron.js";
 import { createUtils } from "./utils/utils.js";
-import { createLogger } from "./utils/logger.js";
+import { createLogger } from "./logger.js";
+import { createCaptcha } from "./auth/captcha.js";
+import { createPasswords } from "./auth/password.js";
+import { createSessions } from "./auth/session.js";
 import { createValidators } from "./utils/validators.js";
 import { createCalendarsRepository } from "./calendars/calendars.repository.js";
 import { createSettingsRepository } from "./settings/settings.repository.js";
@@ -45,7 +48,10 @@ export function createContext(customConfig = {}) {
         ConfigurationError,
         AuthenticationError,
     };
-    const utils = createUtils({ logger, config: finalConfig, errors });
+    const utils = createUtils();
+    const sessions = createSessions(finalConfig.auth);
+    const passwords = createPasswords(finalConfig.app.env);
+    const captcha = createCaptcha(finalConfig);
     const validators = createValidators({ errors, utils });
     const models = {
         calendar: createCalendarsRepository(db.orm),
@@ -53,7 +59,7 @@ export function createContext(customConfig = {}) {
     };
 
     const middleware = {
-        auth: createAuthMiddleware({ utils, errors, config: finalConfig }),
+        auth: createAuthMiddleware({ sessions, captcha, errors, config: finalConfig }),
     };
 
     const services = {
@@ -78,6 +84,9 @@ export function createContext(customConfig = {}) {
         config: finalConfig,
         db,
         utils,
+        sessions,
+        passwords,
+        captcha,
         logger,
         errors,
         models,

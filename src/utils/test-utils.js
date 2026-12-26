@@ -18,7 +18,7 @@ export async function createTestServer() {
     const { createApp } = await import("../app.js");
     const { app, ctx } = await createApp();
 
-    const hashedPassword = await ctx.utils.hashPassword("test-password");
+    const hashedPassword = await ctx.passwords.hash("test-password");
     await ctx.models.settings.set("app_password", hashedPassword);
 
     const agent = request.agent(app);
@@ -60,6 +60,7 @@ export async function createTestServer() {
             db: ctx.db,
             models: ctx.models,
             utils: ctx.utils,
+            sessions: ctx.sessions,
             logger: ctx.logger,
             errors: ctx.errors,
             ICAL: ctx.ICAL,

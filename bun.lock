@@ -12,7 +12,6 @@
         "@fullcalendar/list": "7.0.0-rc.0",
         "@fullcalendar/timegrid": "7.0.0-rc.0",
         "@fullcalendar/vue3": "7.0.0-rc.0",
-        "bcryptjs": "3.0.3",
         "compression": "1.8.2",
         "cookie-parser": "1.4.7",
         "cors": "2.8.6",
@@ -392,8 +391,6 @@
     "assertion-error": ["assertion-error@2.0.1", "", {}, "sha512-Izi8RQcffqCeNVgFigKli1ssklIbpHnCYc6AknXGYoB6grJqyeby7jv12JUQgmTAnIDnbck1uxksT4dzN3PWBA=="],
 
     "asynckit": ["asynckit@0.4.0", "", {}, ""],
-
-    "bcryptjs": ["bcryptjs@3.0.3", "", { "bin": { "bcrypt": "bin/bcrypt" } }, ""],
 
     "body-parser": ["body-parser@2.3.0", "", { "dependencies": { "bytes": "^3.1.2", "content-type": "^2.0.0", "debug": "^4.4.3", "http-errors": "^2.0.1", "iconv-lite": "^0.7.2", "on-finished": "^2.4.1", "qs": "^6.15.2", "raw-body": "^3.0.2", "type-is": "^2.1.0" } }, ""],
 
