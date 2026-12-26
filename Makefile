@@ -12,26 +12,26 @@ fix-git:
 	@git commit -m "Untrack files in .gitignore"
 
 test:
-	@npm run test
+	@bun run test
 
 format:
-	@npm run format
+	@bun run format
 
 lint:
-	@npm run lint
+	@bun run lint
 
 db-migrate:
-	@npm run db:migrate:latest
+	@bun run db:migrate:latest
 
 db-rollback:
-	@npm run db:migrate:rollback
+	@bun run db:migrate:rollback
 
 db-reset:
 	make db-rollback
 	make db-migrate
 
 up:
-	@npm run dev
+	@bun run dev
 
 clean:
 	@docker ps -a --filter "ancestor=calendar" -q | xargs -r docker rm -f

@@ -8,9 +8,9 @@ on:
 jobs:
     check:
         name: Test
-        uses: wajeht/workflows/.forgejo/workflows/node.yml@62250772aee39dfcd69134b190e52f2dc2eb812a
+        uses: wajeht/workflows/.forgejo/workflows/bun.yml@56c22746fb2f854b7082301eb2bf795b4ceb9606
         with:
-            scripts: rebuild:native audit:signatures check test
+            scripts: check test
 
     image:
         needs: check

@@ -1,7 +1,7 @@
 {
     "name": "calendar",
     "version": "0.0.1",
-    "private": "true",
+    "private": true,
     "description": "A web-based calendar application with multiple calendar source support via iCal/WebCal URLs.",
     "keywords": [
         "calendar",
@@ -19,39 +19,30 @@
         "type": "git",
         "url": "git+https://github.com/wajeht/calendar.git"
     },
-    "directories": {
-        "doc": "docs"
-    },
     "type": "module",
-    "main": "server.js",
     "scripts": {
-        "start": "node ./src/server.js",
-        "dev": "concurrently -n \"VUE,EXPRESS\" -c \"#42b883,#68a063\" \"npm run dev:vue\" \"npm run dev:server\"",
-        "dev:serve": "concurrently -n \"VUE,EXPRESS\" -c \"#42b883,#68a063\" \"rm ./public/assets/* && NODE_ENV=development vp build --watch\" \"npm run dev:server\"",
-        "dev:server": "npm run db:prepare && node --watch ./src/server.js",
-        "dev:vue": "vp dev",
-        "build": "rm -rf ./public/assets/* && vp build",
-        "preview": "vp preview",
-        "update:deps": "npx npm-check -u",
-        "check:deps": "npx depcheck",
-        "db:prepare": "npm run db:migrate:latest",
-        "db:rollback": "knex migrate:rollback --knexfile=./src/db/knexfile.js",
-        "db:migrate:make": "knex migrate:make --knexfile=./src/db/knexfile.js",
-        "db:migrate:latest": "knex migrate:latest --knexfile=./src/db/knexfile.js",
-        "db:migrate:rollback": "knex migrate:rollback --knexfile=./src/db/knexfile.js",
-        "db:seed:make": "knex seed:make --knexfile=./src/db/knexfile.js",
-        "db:seed:run": "knex seed:run --knexfile=./src/db/knexfile.js",
+        "start": "bun ./src/server.js",
+        "dev": "concurrently -n \"VUE,EXPRESS\" -c \"#42b883,#68a063\" \"bun run dev:vue\" \"bun run dev:server\"",
+        "dev:serve": "concurrently -n \"VUE,EXPRESS\" -c \"#42b883,#68a063\" \"rm ./public/assets/* && NODE_ENV=development bun --bun vp build --watch\" \"bun run dev:server\"",
+        "dev:server": "bun run db:prepare && bun --watch ./src/server.js",
+        "dev:vue": "bun --bun vp dev",
+        "build": "rm -rf ./public/assets/* && bun --bun vp build",
+        "preview": "bun --bun vp preview",
+        "db:prepare": "bun run db:migrate:latest",
+        "db:rollback": "bun --bun knex migrate:rollback --knexfile=./src/db/knexfile.js",
+        "db:migrate:make": "bun --bun knex migrate:make --knexfile=./src/db/knexfile.js",
+        "db:migrate:latest": "bun --bun knex migrate:latest --knexfile=./src/db/knexfile.js",
+        "db:migrate:rollback": "bun --bun knex migrate:rollback --knexfile=./src/db/knexfile.js",
+        "db:seed:make": "bun --bun knex seed:make --knexfile=./src/db/knexfile.js",
+        "db:seed:run": "bun --bun knex seed:run --knexfile=./src/db/knexfile.js",
         "db:reset:password": "sqlite3 src/db/sqlite/db.sqlite \"DELETE FROM settings WHERE key = 'app_password';\"",
-        "rmds": "find . -name '.DS_Store' -delete",
-        "rebuild:native": "npm rebuild better-sqlite3 --ignore-scripts=false",
-        "audit:signatures": "npm audit signatures",
-        "check": "vp check",
-        "lint:check": "vp lint",
-        "lint": "vp lint --fix",
-        "format:check": "vp fmt --check",
-        "format": "vp fmt",
-        "test": "vp test run",
-        "test:watch": "vp test"
+        "check": "bun --bun vp check",
+        "lint:check": "bun --bun vp lint",
+        "lint": "bun --bun vp lint --fix",
+        "format:check": "bun --bun vp fmt --check",
+        "format": "bun --bun vp fmt",
+        "test": "bun --bun vp test run",
+        "test:watch": "bun --bun vp test"
     },
     "dependencies": {
         "@fullcalendar/core": "7.0.0-rc.0",
@@ -82,11 +73,7 @@
         "vite-plus": "1.12.0"
     },
     "engines": {
-        "node": ">=26.1.0",
-        "npm": ">=11.0.0"
+        "bun": ">=1.5.0"
     },
-    "packageManager": "npm@12.2.3",
-    "allowScripts": {
-        "better-sqlite3": true
-    }
+    "packageManager": "bun@1.5.0"
 }
