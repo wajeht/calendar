@@ -1,3 +1,14 @@
 [install]
 exact = true
 ignoreScripts = true
+
+[fmt]
+printWidth = 100
+tabWidth = 4
+ignorePatterns = ["public/"]
+
+[lint]
+ignorePatterns = ["public/"]
+
+[lint.categories]
+correctness = "error"
