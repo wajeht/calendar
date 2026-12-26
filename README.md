@@ -7,24 +7,23 @@ A web-based calendar application with multiple calendar source support via iCal/
 
 # How It Works
 
-```
-📝 Add Calendar (name + color + iCal URL) → 🗄️ Database
-    ↓
-⚡ Background fetch triggered → ICAL.js parser → 4 columns stored:
-├─ Raw iCal data
-├─ Processed events (all parsed)
-├─ Public events (visibility-based)
-└─ Private events (full details)
-    ↓
-👤 User visits calendar
-    ↓
-🌍 Public User                    🔒 Authenticated User
-├─ visible_to_public=false        Always full details:
-│  → Calendar hidden              ├─ Titles & descriptions
-├─ show_details_to_public=false   ├─ Clickable attendee emails
-│  → Time blocks only             └─ Meeting links & metadata
-└─ show_details_to_public=true
-   → Full details shown
+```mermaid
+flowchart TD
+    add["📝 Add a calendar<br/>name, color, iCal URL"] --> fetch["⚡ Fetch in the background<br/>and parse with ICAL.js"]
+    fetch --> database
+    subgraph database["🗄️ Database"]
+        direction LR
+        raw["Raw iCal data"] ~~~ processed["Processed events<br/>all parsed"]
+        processed ~~~ public["Public events<br/>based on visibility"]
+        public ~~~ private["Private events<br/>full details"]
+    end
+    database --> visit{"👤 Who visits?"}
+    visit -->|"🌍 Public"| visible{"visible_to_public"}
+    visit -->|"🔒 Signed in"| full["Always full details<br/>titles, descriptions, attendee emails,<br/>meeting links, metadata"]
+    visible -->|false| hidden["Calendar hidden"]
+    visible -->|true| details{"show_details_to_public"}
+    details -->|false| blocks["Time blocks only"]
+    details -->|true| shown["Full details shown"]
 ```
 
 ## Docs
