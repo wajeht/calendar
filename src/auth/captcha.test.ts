@@ -45,7 +45,7 @@ describe("captcha", () => {
 
     it("throws when the Cap server is unreachable", async () => {
         respondWith(() => Promise.reject(new Error("network down")));
-        expect(captchaIn("production").verify("token")).rejects.toThrow(
+        await expect(captchaIn("production").verify("token")).rejects.toThrow(
             "Failed to verify Cap token",
         );
     });

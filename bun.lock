@@ -20,7 +20,6 @@
         "express-rate-limit": "8.7.6",
         "helmet": "9.0.0",
         "ical.js": "2.2.1",
-        "node-cron": "4.6.2",
         "vue": "3.5.48",
         "zod": "4.6.7",
       },
@@ -609,8 +608,6 @@
     "napi-windows-process-start-time": ["napi-windows-process-start-time@0.1.0", "", { "os": "win32", "cpu": [ "x64", "arm64", ] }, "sha512-zHxhzKsIFu3elch3eFw69WEUGc79DFhbc3nD/WEOzWL/pFFLZRW13EHnuO0c+0YjncE5uCaS9ICHxOBXkb6vPw=="],
 
     "negotiator": ["negotiator@0.6.4", "", {}, ""],
-
-    "node-cron": ["node-cron@4.6.2", "", {}, "sha512-PWXJcZTIhLWupuQshh7rquSVzgMzadr5TJ/wzFL1AjX9xwrD3GuxjULoISReh36ie++LCkQg7EtTJBAdpwoNrg=="],
 
     "object-assign": ["object-assign@4.1.1", "", {}, ""],
 

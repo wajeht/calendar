@@ -8,7 +8,6 @@ import {
     ConfigurationError,
     AuthenticationError,
 } from "./errors.js";
-import ICAL from "ical.js";
 import { createConfiguration } from "./config.js";
 import { createDatabase } from "./db/db.js";
 import { createCronService } from "./cron.js";
@@ -21,7 +20,7 @@ import { createValidators } from "./utils/validators.js";
 import { createCalendarsRepository } from "./calendars/calendars.repository.js";
 import { createSettingsRepository } from "./settings/settings.repository.js";
 import { createAuthMiddleware } from "./api/auth/middleware.js";
-import { createCalendarService } from "./api/calendar/service.js";
+import { createCalendarsService } from "./calendars/calendars.service.js";
 
 export function createContext(customConfig = {}) {
     if (customConfig && typeof customConfig !== "object") {
@@ -33,8 +32,6 @@ export function createContext(customConfig = {}) {
         ...config,
         ...customConfig,
     };
-
-    const icalLibrary = customConfig.ICAL || ICAL;
 
     const logger = createLogger("calendar");
     const db = createDatabase(finalConfig.database.filename);
@@ -63,21 +60,17 @@ export function createContext(customConfig = {}) {
     };
 
     const services = {
-        calendar: createCalendarService({
+        calendar: createCalendarsService({
+            repository: models.calendar,
             logger,
-            models,
-            errors,
-            utils,
-            config: finalConfig,
-            ICAL: icalLibrary,
+            timeouts: finalConfig.timeouts,
         }),
     };
 
     services.cron = createCronService({
+        calendars: services.calendar,
+        settings: models.settings,
         logger,
-        models,
-        errors,
-        services,
     });
 
     const context = {

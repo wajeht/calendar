@@ -29,7 +29,7 @@ export function createFeedRouter(dependencies = {}) {
                 ? allCalendars
                 : allCalendars.filter((c) => selectedIds.includes(c.id));
 
-        const ical = services.calendar.combineCalendarsToIcal(calendars);
+        const ical = services.calendar.createFeed(calendars);
 
         logger.info("feed accessed", {
             calendar_count: calendars.length,

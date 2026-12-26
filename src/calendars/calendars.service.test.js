@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi, afterEach, beforeAll, afterAll } from "bun:test";
-import { createTestServer } from "../../utils/test-utils.js";
-import { createCalendarService } from "./service.js";
+import { createTestServer } from "../utils/test-utils.js";
+import { createCalendarsService } from "./calendars.service.js";
 
 const sampleICalData = `BEGIN:VCALENDAR
 VERSION:2.0
@@ -60,15 +60,12 @@ function createDeferred() {
 describe("Calendar Service", () => {
     let testServer;
     let calendarService;
-    let icalLibrary;
 
     function buildCalendarService(overrides = {}) {
-        return createCalendarService({
-            ICAL: icalLibrary,
+        return createCalendarsService({
+            repository: testServer.ctx.models.calendar,
             logger: testServer.ctx.logger,
-            models: testServer.ctx.models,
-            errors: testServer.ctx.errors,
-            utils: testServer.ctx.utils,
+            timeouts: { calendarFetch: 30_000 },
             ...overrides,
         });
     }
@@ -76,11 +73,7 @@ describe("Calendar Service", () => {
     beforeAll(async () => {
         testServer = await createTestServer();
         await testServer.cleanDatabase();
-        icalLibrary = testServer.ctx.ICAL || (await import("ical.js")).default;
-
-        calendarService = buildCalendarService({
-            ICAL: icalLibrary,
-        });
+        calendarService = buildCalendarService();
     });
 
     afterAll(async () => {
@@ -96,55 +89,6 @@ describe("Calendar Service", () => {
 
     afterEach(() => {
         vi.restoreAllMocks();
-    });
-
-    describe("Dependency Validation", () => {
-        it("should throw ConfigurationError when ICAL is missing", () => {
-            expect(() => {
-                createCalendarService({
-                    logger: testServer.ctx.logger,
-                    models: testServer.ctx.models,
-                    errors: testServer.ctx.errors,
-                    utils: testServer.ctx.utils,
-                });
-            }).toThrow("ICAL required for calendar service");
-        });
-
-        it("should throw ConfigurationError when models is missing", async () => {
-            const ICAL = testServer.ctx.ICAL || (await import("ical.js")).default;
-            expect(() => {
-                createCalendarService({
-                    ICAL,
-                    logger: testServer.ctx.logger,
-                    errors: testServer.ctx.errors,
-                    utils: testServer.ctx.utils,
-                });
-            }).toThrow("Models required for calendar service");
-        });
-
-        it("should throw ConfigurationError when logger is missing", async () => {
-            const ICAL = testServer.ctx.ICAL || (await import("ical.js")).default;
-            expect(() => {
-                createCalendarService({
-                    ICAL,
-                    models: testServer.ctx.models,
-                    errors: testServer.ctx.errors,
-                    utils: testServer.ctx.utils,
-                });
-            }).toThrow("Logger required for calendar service");
-        });
-
-        it("should throw ConfigurationError when utils is missing", async () => {
-            const ICAL = testServer.ctx.ICAL || (await import("ical.js")).default;
-            expect(() => {
-                createCalendarService({
-                    ICAL,
-                    logger: testServer.ctx.logger,
-                    models: testServer.ctx.models,
-                    errors: testServer.ctx.errors,
-                });
-            }).toThrow("Utils required for calendar service");
-        });
     });
 
     describe("URL Normalization", () => {
@@ -168,7 +112,7 @@ describe("Calendar Service", () => {
                 show_details_to_public: sampleCalendar.show_details_to_public,
             });
 
-            await calendarService.fetchAndProcessCalendar(calendar.id, webcalUrl);
+            await calendarService.refresh(calendar.id, webcalUrl);
 
             expect(global.fetch).toHaveBeenCalledWith(httpsUrl, {
                 headers: {
@@ -180,7 +124,7 @@ describe("Calendar Service", () => {
         });
     });
 
-    describe("fetchAndProcessCalendar", () => {
+    describe("refresh", () => {
         it("should successfully fetch and process calendar", async () => {
             global.fetch.mockResolvedValue({
                 ok: true,
@@ -190,10 +134,7 @@ describe("Calendar Service", () => {
 
             const calendar = await testServer.ctx.models.calendar.create(sampleCalendar);
 
-            const result = await calendarService.fetchAndProcessCalendar(
-                calendar.id,
-                sampleCalendar.url,
-            );
+            const result = await calendarService.refresh(calendar.id, sampleCalendar.url);
 
             expect(result).toHaveProperty("rawData");
             expect(result).toHaveProperty("events");
@@ -212,9 +153,9 @@ describe("Calendar Service", () => {
 
             const calendar = await testServer.ctx.models.calendar.create(sampleCalendar);
 
-            await expect(
-                calendarService.fetchAndProcessCalendar(calendar.id, sampleCalendar.url),
-            ).rejects.toThrow("Request timeout after 30000ms");
+            await expect(calendarService.refresh(calendar.id, sampleCalendar.url)).rejects.toThrow(
+                "Request timeout after 30000ms",
+            );
         });
 
         it("should handle fetch failure", async () => {
@@ -223,9 +164,9 @@ describe("Calendar Service", () => {
 
             const calendar = await testServer.ctx.models.calendar.create(sampleCalendar);
 
-            await expect(
-                calendarService.fetchAndProcessCalendar(calendar.id, sampleCalendar.url),
-            ).rejects.toThrow("Failed to fetch iCal data");
+            await expect(calendarService.refresh(calendar.id, sampleCalendar.url)).rejects.toThrow(
+                "Failed to fetch iCal data",
+            );
         });
 
         it("should handle HTTP error responses", async () => {
@@ -237,9 +178,9 @@ describe("Calendar Service", () => {
 
             const calendar = await testServer.ctx.models.calendar.create(sampleCalendar);
 
-            await expect(
-                calendarService.fetchAndProcessCalendar(calendar.id, sampleCalendar.url),
-            ).rejects.toThrow("HTTP 404: Not Found");
+            await expect(calendarService.refresh(calendar.id, sampleCalendar.url)).rejects.toThrow(
+                "HTTP 404: Not Found",
+            );
         });
 
         it("should handle calendar not found", async () => {
@@ -252,7 +193,7 @@ describe("Calendar Service", () => {
             const nonExistentId = 99999;
 
             await expect(
-                calendarService.fetchAndProcessCalendar(nonExistentId, sampleCalendar.url),
+                calendarService.refresh(nonExistentId, sampleCalendar.url),
             ).rejects.toThrow(`Calendar ${nonExistentId}`);
         });
 
@@ -263,7 +204,7 @@ describe("Calendar Service", () => {
             });
 
             const calendar = await testServer.ctx.models.calendar.create(sampleCalendar);
-            await calendarService.fetchAndProcessCalendar(calendar.id, sampleCalendar.url);
+            await calendarService.refresh(calendar.id, sampleCalendar.url);
 
             const calendarWithEvents = await testServer.ctx.models.calendar.getById(calendar.id);
             const originalEvents = JSON.parse(calendarWithEvents.events_processed);
@@ -272,7 +213,7 @@ describe("Calendar Service", () => {
             global.fetch.mockRejectedValueOnce(new Error("Network error"));
 
             try {
-                await calendarService.fetchAndProcessCalendar(calendar.id, sampleCalendar.url);
+                await calendarService.refresh(calendar.id, sampleCalendar.url);
             } catch {}
 
             const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
@@ -292,7 +233,7 @@ describe("Calendar Service", () => {
                 show_details_to_public: true,
             });
 
-            await calendarService.fetchAndProcessCalendar(publicCalendar.id, sampleCalendar.url);
+            await calendarService.refresh(publicCalendar.id, sampleCalendar.url);
 
             const updatedCalendar = await testServer.ctx.models.calendar.getById(publicCalendar.id);
             const publicEvents = JSON.parse(updatedCalendar.events_public);
@@ -324,10 +265,7 @@ describe("Calendar Service", () => {
                 show_details_to_public: false,
             });
 
-            await calendarService.fetchAndProcessCalendar(
-                privateDetailCalendar.id,
-                sampleCalendar.url,
-            );
+            await calendarService.refresh(privateDetailCalendar.id, sampleCalendar.url);
 
             const updatedCalendar = await testServer.ctx.models.calendar.getById(
                 privateDetailCalendar.id,
@@ -366,7 +304,7 @@ describe("Calendar Service", () => {
                 show_details_to_public: true,
             });
 
-            await calendarService.fetchAndProcessCalendar(privateCalendar.id, sampleCalendar.url);
+            await calendarService.refresh(privateCalendar.id, sampleCalendar.url);
 
             const updatedCalendar = await testServer.ctx.models.calendar.getById(
                 privateCalendar.id,
@@ -387,7 +325,7 @@ describe("Calendar Service", () => {
 
             const calendar = await testServer.ctx.models.calendar.create(sampleCalendar);
 
-            await calendarService.fetchAndProcessCalendar(calendar.id, sampleCalendar.url);
+            await calendarService.refresh(calendar.id, sampleCalendar.url);
 
             const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
             const events = JSON.parse(updatedCalendar.events_processed);
@@ -422,7 +360,7 @@ END:VCALENDAR`;
             });
             const calendar = await testServer.ctx.models.calendar.create(sampleCalendar);
 
-            await service.fetchAndProcessCalendar(calendar.id, sampleCalendar.url);
+            await service.refresh(calendar.id, sampleCalendar.url);
 
             const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
             const events = JSON.parse(updatedCalendar.events_processed);
@@ -442,7 +380,7 @@ END:VCALENDAR`;
 
             const calendar = await testServer.ctx.models.calendar.create(sampleCalendar);
 
-            await calendarService.fetchAndProcessCalendar(calendar.id, sampleCalendar.url);
+            await calendarService.refresh(calendar.id, sampleCalendar.url);
 
             const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
             const authenticatedEvents = JSON.parse(updatedCalendar.events_private);
@@ -485,10 +423,7 @@ END:VCALENDAR`;
 
             const calendar = await testServer.ctx.models.calendar.create(sampleCalendar);
 
-            const result = await calendarService.fetchAndProcessCalendar(
-                calendar.id,
-                sampleCalendar.url,
-            );
+            const result = await calendarService.refresh(calendar.id, sampleCalendar.url);
 
             expect(result.events).toHaveLength(0);
             expect(result.publicEvents).toHaveLength(0);
@@ -510,9 +445,9 @@ END:VCALENDAR`;
 
             const calendar = await testServer.ctx.models.calendar.create(sampleCalendar);
 
-            await expect(
-                calendarService.fetchAndProcessCalendar(calendar.id, sampleCalendar.url),
-            ).rejects.toThrow("Failed to parse iCal data");
+            await expect(calendarService.refresh(calendar.id, sampleCalendar.url)).rejects.toThrow(
+                "Failed to parse iCal data",
+            );
         });
 
         it("should handle all-day events correctly", async () => {
@@ -535,7 +470,7 @@ END:VCALENDAR`;
 
             const calendar = await testServer.ctx.models.calendar.create(sampleCalendar);
 
-            await calendarService.fetchAndProcessCalendar(calendar.id, sampleCalendar.url);
+            await calendarService.refresh(calendar.id, sampleCalendar.url);
 
             const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
             const events = JSON.parse(updatedCalendar.events_processed);
@@ -547,7 +482,7 @@ END:VCALENDAR`;
         });
     });
 
-    describe("refetchAllCalendars", () => {
+    describe("refreshAll", () => {
         it("should refetch all calendars and return results", async () => {
             const getSummaries = vi.spyOn(testServer.ctx.models.calendar, "getSummaries");
             global.fetch.mockImplementation(() =>
@@ -574,7 +509,7 @@ END:VCALENDAR`;
                 show_details_to_public: false,
             });
 
-            const result = await calendarService.refetchAllCalendars();
+            const result = await calendarService.refreshAll();
 
             expect(result.total).toBe(2);
             expect(result.successful).toBe(2);
@@ -614,7 +549,7 @@ END:VCALENDAR`;
                 show_details_to_public: false,
             });
 
-            const result = await calendarService.refetchAllCalendars();
+            const result = await calendarService.refreshAll();
 
             expect(result.total).toBe(2);
             expect(result.successful).toBe(1);
@@ -646,7 +581,7 @@ END:VCALENDAR`;
                 });
             }
 
-            const result = await calendarService.refetchAllCalendars();
+            const result = await calendarService.refreshAll();
 
             expect(result.successful).toBe(6);
             expect(maxActiveFetches).toBe(4);
@@ -674,7 +609,7 @@ END:VCALENDAR`;
                 show_details_to_public: false,
             });
 
-            const result = await calendarService.export();
+            const result = await calendarService.exportCalendars();
 
             expect(result.calendars).toHaveLength(2);
             expect(result.calendars[0]).toMatchObject({
@@ -966,7 +901,7 @@ END:VCALENDAR`;
                 },
             ];
 
-            const result = await calendarService.import(calendarsData, testServer.ctx.utils);
+            const result = await calendarService.importCalendars(calendarsData);
 
             expect(result.imported).toBe(1);
             expect(result.skipped).toBe(0);
@@ -999,7 +934,7 @@ END:VCALENDAR`;
                 },
             ];
 
-            const result = await calendarService.import(calendarsData, testServer.ctx.utils);
+            const result = await calendarService.importCalendars(calendarsData);
 
             expect(result.imported).toBe(0);
             expect(result.skipped).toBe(1);
@@ -1019,7 +954,7 @@ END:VCALENDAR`;
                 { name: "Another Cal" },
             ];
 
-            const result = await calendarService.import(calendarsData, testServer.ctx.utils);
+            const result = await calendarService.importCalendars(calendarsData);
 
             expect(result.imported).toBe(1);
             expect(result.skipped).toBe(0);
@@ -1033,12 +968,6 @@ END:VCALENDAR`;
                 name: "Valid Cal",
                 url: "https://example.com/valid.ics",
             });
-        });
-
-        it("should throw ValidationError for non-array input", async () => {
-            await expect(
-                calendarService.import("not an array", testServer.ctx.utils),
-            ).rejects.toThrow("Calendars must be an array");
         });
 
         it("should queue imported calendars for background sync", async () => {
@@ -1059,16 +988,13 @@ END:VCALENDAR`;
                 headers: { get: () => "text/calendar" },
             });
 
-            const result = await calendarService.import(
-                [
-                    {
-                        name: "Imported With Sync",
-                        url: "https://example.com/imported-background.ics",
-                        color: "#00ff00",
-                    },
-                ],
-                testServer.ctx.utils,
-            );
+            const result = await calendarService.importCalendars([
+                {
+                    name: "Imported With Sync",
+                    url: "https://example.com/imported-background.ics",
+                    color: "#00ff00",
+                },
+            ]);
 
             expect(result.imported).toBe(1);
 
@@ -1114,7 +1040,7 @@ END:VCALENDAR`;
             });
 
             const calendar = await testServer.ctx.models.calendar.create(sampleCalendar);
-            await calendarService.fetchAndProcessCalendar(calendar.id, sampleCalendar.url);
+            await calendarService.refresh(calendar.id, sampleCalendar.url);
 
             const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
             const events = JSON.parse(updatedCalendar.events_processed);
@@ -1162,7 +1088,7 @@ END:VCALENDAR`;
             });
 
             const calendar = await testServer.ctx.models.calendar.create(sampleCalendar);
-            await calendarService.fetchAndProcessCalendar(calendar.id, sampleCalendar.url);
+            await calendarService.refresh(calendar.id, sampleCalendar.url);
 
             const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
             const events = JSON.parse(updatedCalendar.events_processed);
@@ -1217,7 +1143,7 @@ END:VCALENDAR`;
                 show_details_to_public: true,
             });
 
-            await calendarService.fetchAndProcessCalendar(calendar.id, sampleCalendar.url);
+            await calendarService.refresh(calendar.id, sampleCalendar.url);
 
             const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
             const publicEvents = JSON.parse(updatedCalendar.events_public);
@@ -1280,7 +1206,7 @@ END:VCALENDAR`;
                 show_details_to_public: false,
             });
 
-            await calendarService.fetchAndProcessCalendar(calendar.id, sampleCalendar.url);
+            await calendarService.refresh(calendar.id, sampleCalendar.url);
 
             const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
             const publicEvents = JSON.parse(updatedCalendar.events_public);
@@ -1365,11 +1291,8 @@ END:VCALENDAR`;
                 show_details_to_public: true,
             });
 
-            await calendarService.fetchAndProcessCalendar(publicCalendar.id, sampleCalendar.url);
-            await calendarService.fetchAndProcessCalendar(
-                privateCalendar.id,
-                "https://example.com/private.ics",
-            );
+            await calendarService.refresh(publicCalendar.id, sampleCalendar.url);
+            await calendarService.refresh(privateCalendar.id, "https://example.com/private.ics");
 
             const publicCalendarData = await testServer.ctx.models.calendar.getById(
                 publicCalendar.id,
@@ -1411,10 +1334,7 @@ END:VCALENDAR`;
                 show_details_to_public: true,
             });
 
-            const result = await calendarService.fetchAndProcessCalendar(
-                testCalendar.id,
-                testCalendar.url,
-            );
+            const result = await calendarService.refresh(testCalendar.id, testCalendar.url);
 
             expect(result.authenticatedEvents).toHaveLength(4);
             const event = result.authenticatedEvents[0];
@@ -1474,7 +1394,7 @@ END:VCALENDAR`;
             });
 
             const calendar = await testServer.ctx.models.calendar.create(sampleCalendar);
-            await calendarService.fetchAndProcessCalendar(calendar.id, sampleCalendar.url);
+            await calendarService.refresh(calendar.id, sampleCalendar.url);
 
             const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
             const events = JSON.parse(updatedCalendar.events_processed);
@@ -1530,7 +1450,7 @@ END:VCALENDAR`;
                 ...sampleCalendar,
                 url: "https://example.com/partial-override.ics",
             });
-            await calendarService.fetchAndProcessCalendar(calendar.id, calendar.url);
+            await calendarService.refresh(calendar.id, calendar.url);
 
             const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
             const events = JSON.parse(updatedCalendar.events_processed);
@@ -1596,7 +1516,7 @@ END:VCALENDAR`;
                 ...sampleCalendar,
                 url: "https://example.com/metadata-only-override.ics",
             });
-            await calendarService.fetchAndProcessCalendar(calendar.id, calendar.url);
+            await calendarService.refresh(calendar.id, calendar.url);
 
             const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
             const events = JSON.parse(updatedCalendar.events_processed);
@@ -1654,7 +1574,7 @@ END:VCALENDAR`;
                 ...sampleCalendar,
                 url: "https://example.com/orphan-test.ics",
             });
-            await calendarService.fetchAndProcessCalendar(calendar.id, calendar.url);
+            await calendarService.refresh(calendar.id, calendar.url);
 
             const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
             const events = JSON.parse(updatedCalendar.events_processed);
@@ -1697,7 +1617,7 @@ END:VCALENDAR`;
                 ...sampleCalendar,
                 url: "https://example.com/semi-monthly.ics",
             });
-            await calendarService.fetchAndProcessCalendar(calendar.id, calendar.url);
+            await calendarService.refresh(calendar.id, calendar.url);
 
             const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
             const events = JSON.parse(updatedCalendar.events_processed);
@@ -1744,7 +1664,7 @@ END:VCALENDAR`;
                 ...sampleCalendar,
                 url: "https://example.com/google-style.ics",
             });
-            await calendarService.fetchAndProcessCalendar(calendar.id, calendar.url);
+            await calendarService.refresh(calendar.id, calendar.url);
 
             const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
             const events = JSON.parse(updatedCalendar.events_processed);
@@ -1788,7 +1708,7 @@ END:VCALENDAR`;
                 ...sampleCalendar,
                 url: "https://example.com/cancelled-occurrence.ics",
             });
-            await calendarService.fetchAndProcessCalendar(calendar.id, calendar.url);
+            await calendarService.refresh(calendar.id, calendar.url);
 
             const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
             const events = JSON.parse(updatedCalendar.events_processed);
@@ -1805,7 +1725,7 @@ END:VCALENDAR`;
         });
     });
 
-    describe("combineCalendarsToIcal", () => {
+    describe("createFeed", () => {
         it("should combine multiple calendars into single iCal", async () => {
             const calendars = [
                 {
@@ -1838,7 +1758,7 @@ END:VCALENDAR`,
                 },
             ];
 
-            const result = calendarService.combineCalendarsToIcal(calendars);
+            const result = calendarService.createFeed(calendars);
 
             expect(result).toContain("BEGIN:VCALENDAR");
             expect(result).toContain("END:VCALENDAR");
@@ -1852,7 +1772,7 @@ END:VCALENDAR`,
         });
 
         it("should handle empty calendar list", async () => {
-            const result = calendarService.combineCalendarsToIcal([]);
+            const result = calendarService.createFeed([]);
 
             expect(result).toContain("BEGIN:VCALENDAR");
             expect(result).toContain("END:VCALENDAR");
@@ -1885,7 +1805,7 @@ END:VCALENDAR`,
                 },
             ];
 
-            const result = calendarService.combineCalendarsToIcal(calendars);
+            const result = calendarService.createFeed(calendars);
 
             expect(result).toContain("Has Data");
             expect((result.match(/BEGIN:VEVENT/g) || []).length).toBe(1);
@@ -1907,7 +1827,7 @@ END:VCALENDAR`,
                 },
             ];
 
-            const result = calendarService.combineCalendarsToIcal(calendars);
+            const result = calendarService.createFeed(calendars);
 
             expect(result).toContain("VERSION:2.0");
             expect(result).toContain("PRODID:");
@@ -1941,7 +1861,7 @@ END:VCALENDAR`,
                 },
             ];
 
-            const result = calendarService.combineCalendarsToIcal(calendars);
+            const result = calendarService.createFeed(calendars);
 
             expect(result).toContain("First Event");
             expect(result).toContain("Second Event");
@@ -1997,7 +1917,7 @@ END:VCALENDAR`,
                 },
             ];
 
-            const result = calendarService.combineCalendarsToIcal(calendars);
+            const result = calendarService.createFeed(calendars);
 
             expect(result).toContain("BEGIN:VTIMEZONE");
             expect(result).toContain("TZID:America/Chicago");
@@ -2039,10 +1959,7 @@ END:VCALENDAR`;
                 show_details_to_public: true,
             });
 
-            const result = await calendarService.fetchAndProcessCalendar(
-                calendar.id,
-                sampleCalendar.url,
-            );
+            const result = await calendarService.refresh(calendar.id, sampleCalendar.url);
 
             expect(result).toHaveProperty("rawData");
             expect(result).toHaveProperty("events");

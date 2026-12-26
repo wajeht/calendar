@@ -1,4 +1,5 @@
 import express from "express";
+import { importCalendarsSchema } from "../../calendars/calendars.schema.js";
 
 export function createCalendarRouter(dependencies = {}) {
     const { models, services, middleware, sessions, utils, logger, errors, validators } =
@@ -36,7 +37,7 @@ export function createCalendarRouter(dependencies = {}) {
     });
 
     router.get("/export", requireAuth, async (_req, res) => {
-        const exportData = await services.calendar.export();
+        const exportData = await services.calendar.exportCalendars();
 
         res.json({
             success: true,
@@ -49,9 +50,12 @@ export function createCalendarRouter(dependencies = {}) {
     router.post("/import", requireAuth, async (req, res) => {
         validators.validateBody(req.body);
 
-        const { calendars } = req.body;
+        const parsed = importCalendarsSchema.safeParse(req.body);
+        if (!parsed.success) {
+            throw new ValidationError({ calendars: parsed.error.issues[0].message });
+        }
 
-        const results = await services.calendar.import(calendars, utils);
+        const results = await services.calendar.importCalendars(parsed.data.calendars);
 
         res.json({
             success: true,
@@ -186,7 +190,7 @@ export function createCalendarRouter(dependencies = {}) {
     router.post("/refresh", requireAuth, async (_req, res) => {
         logger.set({ trigger: "manual" });
 
-        const result = await services.calendar.refetchAllCalendars();
+        const result = await services.calendar.refreshAll();
 
         await services.cron.updateLastRun();
 
