@@ -21,7 +21,11 @@ function componentId(filename: string): string {
 }
 
 async function parseComponent(filename: string) {
-    const { descriptor, errors } = parse(await Bun.file(filename).text(), { filename });
+    // The parser already decides which tags are components, so it needs the options as well.
+    const { descriptor, errors } = parse(await Bun.file(filename).text(), {
+        filename,
+        templateParseOptions: compilerOptions,
+    });
     if (errors[0]) throw errors[0];
     return descriptor;
 }

@@ -103,6 +103,55 @@ test("asks visitors to sign in before it shows a private event", async ({ page }
     await expect(details.getByText("Work")).toBeVisible();
 });
 
+/** Only production asks for a captcha, so this turns it on in the response and replaces the widget. */
+test("signs in with a captcha", async ({ page }) => {
+    const problems = collectProblems(page);
+    await page.route("**/api/auth/me*", async (route) => {
+        const response = await route.fetch();
+        const body = await response.json();
+        body.data.cap = { enabled: true, apiEndpoint: "https://cap.example.com/key/" };
+        await route.fulfill({ response, json: body });
+    });
+    await page.route("https://cdn.jsdelivr.net/npm/@cap.js/widget@*", (route) =>
+        route.fulfill({
+            contentType: "text/javascript",
+            body: `customElements.define("cap-widget", class extends HTMLElement {
+                connectedCallback() {
+                    this.textContent = "Verify you are human";
+                    this.onclick = () => this.dispatchEvent(
+                        new CustomEvent("solve", { detail: { token: "captcha-token" } }));
+                }
+                reset() { this.dispatchEvent(new CustomEvent("reset")); }
+            });`,
+        }),
+    );
+
+    await page.goto("/");
+    await page.getByRole("button", { name: "Manage Calendars" }).click();
+    await page.getByRole("button", { name: "Login" }).click();
+    const dialog = page.getByRole("dialog").filter({ hasText: "Authentication Required" });
+    const login = dialog.getByRole("button", { name: "Login" });
+    const widget = dialog.locator("cap-widget");
+    await expect(widget).toHaveAttribute("data-cap-api-endpoint", "https://cap.example.com/key/");
+
+    await dialog.locator("#password").fill("wrong password");
+    await expect(login).toBeDisabled();
+    await widget.click();
+    await login.click();
+    await expect(page.getByText("Invalid password").first()).toBeVisible();
+
+    // A token works once, so another attempt needs a new one.
+    await dialog.locator("#password").fill(password);
+    await expect(login).toBeDisabled();
+    await widget.click();
+    const request = page.waitForRequest((sent) => sent.method() === "POST");
+    await login.click();
+    expect((await request).postDataJSON()).toEqual({ password, capToken: "captcha-token" });
+    await expect(page.getByText("Authentication successful")).toBeVisible();
+
+    expect(problems.filter((problem) => !/ERR_FAILED|status of 400/.test(problem))).toEqual([]);
+});
+
 /** Continues with the password and the calendar from the previous tests. */
 test("changes, exports, imports, and deletes calendars in the settings", async ({ page }) => {
     const problems = collectProblems(page);
