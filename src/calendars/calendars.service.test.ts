@@ -84,14 +84,14 @@ describe("Calendar Service", () => {
 
     beforeAll(async () => {
         testServer = await createTestServer();
-        await testServer.cleanDatabase();
+        testServer.cleanDatabase();
         calendarService = buildCalendarService();
     });
 
     afterAll(() => testServer.context.database.close());
 
     beforeEach(async () => {
-        await testServer.cleanDatabase();
+        testServer.cleanDatabase();
         fetchMock = mockFetch(async () => new Response());
     });
 
@@ -201,9 +201,9 @@ describe("Calendar Service", () => {
 
             fetchMock.mockRejectedValueOnce(new Error("Network error"));
 
-            try {
-                await calendarService.refresh(calendar.id, sampleCalendar.url);
-            } catch {}
+            await expect(calendarService.refresh(calendar.id, sampleCalendar.url)).rejects.toThrow(
+                "Network error",
+            );
 
             const updatedCalendar = await getCalendar(calendar.id);
             expect(parseEvents(updatedCalendar.events_processed)).toEqual(originalEvents);

@@ -7,11 +7,22 @@ import listPlugin from "@fullcalendar/list";
 import interactionPlugin from "@fullcalendar/interaction";
 import iCalendarPlugin from "@fullcalendar/icalendar";
 
-const PasswordModal = defineAsyncComponent(() => import("./modals/ModalPassword.vue"));
-const SettingsModal = defineAsyncComponent(() => import("./modals/ModalSettings.vue"));
-const EventModal = defineAsyncComponent(() => import("./modals/ModalEvent.vue"));
-const ConfirmModal = defineAsyncComponent(() => import("./modals/ModalConfirm.vue"));
-const SetupPasswordModal = defineAsyncComponent(() => import("./modals/ModalSetupPassword.vue"));
+// Vue does not recognize the modules of the development server, so this unwraps them.
+const PasswordModal = defineAsyncComponent(
+    async () => (await import("./modals/ModalPassword.vue")).default,
+);
+const SettingsModal = defineAsyncComponent(
+    async () => (await import("./modals/ModalSettings.vue")).default,
+);
+const EventModal = defineAsyncComponent(
+    async () => (await import("./modals/ModalEvent.vue")).default,
+);
+const ConfirmModal = defineAsyncComponent(
+    async () => (await import("./modals/ModalConfirm.vue")).default,
+);
+const SetupPasswordModal = defineAsyncComponent(
+    async () => (await import("./modals/ModalSetupPassword.vue")).default,
+);
 
 import { useToast } from "../composables/useToast";
 import { useAuthStore } from "../composables/useAuthStore.js";

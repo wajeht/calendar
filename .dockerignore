@@ -3,8 +3,6 @@
 node_modules
 src/db/sqlite/*
 !src/db/sqlite/.gitkeep
-
-# The Vue build regenerates these files.
-public/assets
-public/index.html
+dist
+test-results
 .forgejo

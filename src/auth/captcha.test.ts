@@ -32,10 +32,9 @@ describe("captcha", () => {
         const [url, options] = request.mock.calls[0] ?? [];
         expect(url).toBe("https://cap.example.test/siteverify");
         expect(options?.method).toBe("POST");
-        expect(JSON.parse(String(options?.body))).toEqual({
-            secret: "test-secret",
-            response: "token-123",
-        });
+        expect(options?.body).toBe(
+            JSON.stringify({ secret: "test-secret", response: "token-123" }),
+        );
     });
 
     it("rejects a token that the Cap server rejects", async () => {

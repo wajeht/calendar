@@ -56,7 +56,7 @@ function createClientRouter(clientDirectory: string) {
 
 export function createApp(
     context: AppContext,
-    clientDirectory = path.join(import.meta.dir, "../public"),
+    clientDirectory = path.join(import.meta.dir, "../dist/client"),
 ) {
     const { configuration, database, logger } = context;
     const app = new Hono({ strict: false });

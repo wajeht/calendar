@@ -10,10 +10,16 @@ jobs:
         name: Test
         uses: wajeht/workflows/.forgejo/workflows/bun.yml@56c22746fb2f854b7082301eb2bf795b4ceb9606
         with:
-            scripts: typecheck lint format:check test build
+            scripts: typecheck lint format:check test
+
+    browser:
+        name: Browser
+        uses: wajeht/workflows/.forgejo/workflows/bun.yml@56c22746fb2f854b7082301eb2bf795b4ceb9606
+        with:
+            scripts: test:browser:install test:browser
 
     image:
-        needs: check
+        needs: [check, browser]
         uses: wajeht/docker-cd-deploy-workflow/.forgejo/workflows/image.yml@0983ecea29a9365e2d425fc65b08fbe9936fb04c # v0.0.32
         with:
             publish: ${{ forgejo.event_name == 'push' && forgejo.ref == 'refs/heads/main' }}

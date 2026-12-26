@@ -15,6 +15,6 @@
         "target": "ESNext",
         "types": ["bun"]
     },
-    "include": ["*.ts", "src/**/*.ts"],
+    "include": ["*.ts", "src/**/*.ts", "tools/**/*.ts"],
     "exclude": ["src/vue"]
 }

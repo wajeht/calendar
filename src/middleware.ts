@@ -47,9 +47,12 @@ export function createSecurityHeaders({ cap }: Configuration): MiddlewareHandler
     });
 }
 
-/** The reverse proxy handles HTTPS, and sends the original protocol in a header. */
+/**
+ * The reverse proxy handles HTTPS, and sends the original protocol in a header. Docker checks the
+ * health without the proxy, and a redirect would hide a problem from it.
+ */
 export const redirectToHttps: MiddlewareHandler = async (c, next) => {
-    if (c.req.header("x-forwarded-proto") === "https") return next();
+    if (c.req.header("x-forwarded-proto") === "https" || c.req.path === "/healthz") return next();
     const { host, pathname, search } = new URL(c.req.url);
     return c.redirect(`https://${c.req.header("host") ?? host}${pathname}${search}`);
 };
@@ -82,8 +85,8 @@ export function createErrorHandler(logger: Logger, { app }: Configuration): Erro
             return c.json(failure(error.message, error.errors), error.statusCode);
         }
         if (error instanceof AppError) {
-            const log = error.statusCode < 500 ? logger.warn : logger.error;
-            log("request failed", { error: error.message, error_type: error.name });
+            const level = error.statusCode < 500 ? "warn" : "error";
+            logger[level]("request failed", { error: error.message, error_type: error.name });
             return c.json(failure(error.message), error.statusCode);
         }
         if (error instanceof HTTPException) {

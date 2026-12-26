@@ -29,7 +29,7 @@ export function createAuthRouter({
 
     async function getPasswordHash(): Promise<string | null> {
         const hash = await settings.get("app_password");
-        return hash ? String(hash) : null;
+        return typeof hash === "string" ? hash : null;
     }
 
     function getCookieNumber(c: Context, name: string): number {

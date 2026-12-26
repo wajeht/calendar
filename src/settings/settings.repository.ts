@@ -11,7 +11,7 @@ export interface SettingsRepository {
     getAll(): Promise<Record<string, unknown>>;
     /** Returns a string that changes when one of the settings changes. */
     getVersion(keys: string[]): Promise<string>;
-    set(key: string, value: unknown): Promise<void>;
+    set(key: string, value: string | number | boolean | object | null): Promise<void>;
     delete(key: string): Promise<boolean>;
 }
 

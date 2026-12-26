@@ -1,4 +1,4 @@
-const DEBUG = import.meta.env.DEV;
+const DEBUG = process.env.NODE_ENV !== "production";
 
 export function useLogger(prefix = "") {
     const formatPrefix = prefix ? `[${prefix}]` : "";

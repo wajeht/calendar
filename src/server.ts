@@ -1,4 +1,4 @@
-import { createApp } from "./app.js";
+import { createApp, type AppType } from "./app.js";
 import { createContext, type AppContext } from "./context.js";
 import { errorMessage } from "./errors.js";
 
@@ -7,10 +7,35 @@ export interface ServerInfo {
     context: AppContext;
 }
 
-export async function startServer(context: AppContext): Promise<ServerInfo> {
+export interface DevelopmentClient {
+    client: Bun.HTMLBundle;
+    publicFiles: Record<string, Bun.BunFile>;
+}
+
+/** Lets Bun bundle the client on request, and leaves the other paths to the application. */
+function createDevelopmentOptions(app: AppType, { client, publicFiles }: DevelopmentClient) {
+    const handleRequest = (request: Request, server: Bun.Server<undefined>) =>
+        app.fetch(request, server);
+    return {
+        development: { hmr: true },
+        routes: {
+            ...publicFiles,
+            "/api/*": handleRequest,
+            "/healthz": handleRequest,
+            "/*": client,
+        },
+    };
+}
+
+export async function startServer(
+    context: AppContext,
+    development?: DevelopmentClient,
+): Promise<ServerInfo> {
     const { configuration, cron, logger } = context;
+    const app = createApp(context);
     const server = Bun.serve({
-        fetch: createApp(context).fetch,
+        ...(development && createDevelopmentOptions(app, development)),
+        fetch: app.fetch,
         port: configuration.app.port,
         // A refresh of all calendars can take longer than the default of 10 seconds.
         idleTimeout: 120,
@@ -32,11 +57,11 @@ export async function stopServer({ server, context }: ServerInfo): Promise<void>
     context.database.close();
 }
 
-export async function runApplication(): Promise<void> {
+export async function runApplication(development?: DevelopmentClient): Promise<void> {
     process.title = "calendar";
     const context = createContext();
     const { configuration, logger } = context;
-    const info = await startServer(context);
+    const info = await startServer(context, development);
 
     let stopping = false;
     async function stopApplication(signal: string): Promise<void> {

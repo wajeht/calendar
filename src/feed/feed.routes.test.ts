@@ -8,7 +8,7 @@ describe("Feed Router", () => {
     const server = setupTestServer({ authenticated: true });
 
     beforeEach(async () => {
-        await server.cleanDatabase();
+        server.cleanDatabase();
         server.context.database.orm.delete(settings).where(like(settings.key, "feed_%")).run();
     });
 

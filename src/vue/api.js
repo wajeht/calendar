@@ -1,9 +1,5 @@
-const baseURL = import.meta?.env?.VITE_API_BASE || "";
-
 function buildURL(input, params) {
-    const isAbsolute = /^https?:\/\//i.test(input);
-    const raw = isAbsolute ? input : `${baseURL}${input}`;
-    const url = new URL(raw, window.location.origin);
+    const url = new URL(input, window.location.origin);
     if (params && typeof params === "object") {
         Object.entries(params).forEach(([key, value]) => {
             if (value === undefined || value === null) return;

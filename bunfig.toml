@@ -5,13 +5,18 @@ ignoreScripts = true
 [fmt]
 printWidth = 100
 tabWidth = 4
-ignorePatterns = ["public/", "src/db/migrations/"]
+ignorePatterns = ["src/db/migrations/"]
 
 [lint]
-ignorePatterns = ["public/", "src/db/migrations/"]
+ignorePatterns = ["src/db/migrations/"]
 
 [lint.categories]
 correctness = "error"
 
 [test]
 preload = ["./src/test/setup.ts"]
+pathIgnorePatterns = ["**/*.browser.test.ts"]
+
+[serve.static]
+plugins = ["./tools/bun/dev-plugin.ts"]
+define = { __VUE_OPTIONS_API__ = "true", __VUE_PROD_DEVTOOLS__ = "false", __VUE_PROD_HYDRATION_MISMATCH_DETAILS__ = "false" }

@@ -21,11 +21,10 @@ export function createFeedSettingsService(settings: SettingsRepository): FeedSet
             "feed_token",
             "feed_calendars",
         ]);
-        if (!feed_token) return null;
-        const token = String(feed_token);
+        if (typeof feed_token !== "string") return null;
         return {
-            token,
-            feedUrl: `/api/feed/${token}.ics`,
+            token: feed_token,
+            feedUrl: `/api/feed/${feed_token}.ics`,
             calendars: Array.isArray(feed_calendars) ? feed_calendars : [],
         };
     }

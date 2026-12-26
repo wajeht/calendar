@@ -70,7 +70,7 @@ export function createUserContextService({
         return {
             ...context,
             cronSettings: cron.getStatus(),
-            theme: theme ? String(theme) : "system",
+            theme: typeof theme === "string" ? theme : "system",
             ...(feedToken && { feedToken }),
         };
     }

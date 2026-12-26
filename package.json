@@ -21,23 +21,21 @@
     },
     "type": "module",
     "scripts": {
-        "start": "bun ./src/server.ts",
-        "dev": "concurrently -n \"VUE,EXPRESS\" -c \"#42b883,#68a063\" \"bun run dev:vue\" \"bun run dev:server\"",
-        "dev:serve": "concurrently -n \"VUE,EXPRESS\" -c \"#42b883,#68a063\" \"rm ./public/assets/* && NODE_ENV=development bun --bun vp build --watch\" \"bun run dev:server\"",
-        "dev:server": "bun --watch ./src/server.ts",
-        "dev:vue": "bun --bun vp dev",
-        "build": "rm -rf ./public/assets/* && bun --bun vp build",
-        "preview": "bun --bun vp preview",
-        "check": "bun run typecheck && bun run lint && bun run format:check && bun run test",
+        "dev": "APP_ENV=development bun --watch src/dev.ts",
+        "build": "bun build.ts",
+        "start": "APP_ENV=production bun src/server.ts",
+        "check": "bun run typecheck && bun run lint && bun run format:check && bun run test && bun run test:browser",
+        "typecheck": "bun check --no-script",
         "lint": "bun lint",
-        "format:check": "bun fmt --check",
         "format": "bun fmt",
+        "format:check": "bun fmt --check",
         "test": "bun test",
         "test:watch": "bun test --watch",
+        "test:browser:install": "bun --bun playwright install --with-deps chromium",
+        "test:browser": "bun run build && bun --bun playwright test",
         "db:generate": "bun --bun drizzle-kit generate",
         "db:migrate": "bun src/db/migrate.ts",
-        "db:reset:password": "bun src/db/reset-password.ts",
-        "typecheck": "bun check --no-script"
+        "db:reset:password": "bun src/db/reset-password.ts"
     },
     "dependencies": {
         "@fullcalendar/core": "7.0.0-rc.0",
@@ -56,12 +54,12 @@
         "zod": "4.6.7"
     },
     "devDependencies": {
-        "@tailwindcss/vite": "4.3.5",
+        "@playwright/test": "1.66.1",
+        "@tailwindcss/node": "4.3.5",
+        "@tailwindcss/oxide": "4.3.5",
         "@types/bun": "1.5.0",
-        "@vitejs/plugin-vue": "6.1.2",
-        "concurrently": "10.1.0",
         "drizzle-kit": "0.31.11",
-        "vite-plus": "1.12.0"
+        "tailwindcss": "4.3.5"
     },
     "engines": {
         "bun": ">=1.5.0"

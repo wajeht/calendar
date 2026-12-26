@@ -7,14 +7,12 @@ WORKDIR /usr/src/app
 COPY package.json bun.lock bunfig.toml ./
 RUN --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lockfile
 
-# Server-only changes can reuse the Vue build.
-COPY vite.config.ts ./
-COPY src/vue ./src/vue
+COPY build.ts tsconfig.json ./
+COPY tools ./tools
+COPY public ./public
+COPY src ./src
 
 RUN bun run build
-
-COPY src ./src
-RUN rm -rf ./src/vue
 
 FROM oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8 AS production
 
@@ -29,8 +27,7 @@ RUN --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lock
 
 # COPY --link requires numeric ownership. The Bun image uses 1000:1000 for bun.
 COPY --from=builder --chown=1000:1000 /usr/src/app/src ./src
-COPY --link --chown=1000:1000 public ./public
-COPY --link --from=builder --chown=1000:1000 /usr/src/app/public ./public
+COPY --link --from=builder --chown=1000:1000 /usr/src/app/dist/client ./dist/client
 
 USER 1000:1000
 

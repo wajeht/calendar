@@ -116,6 +116,8 @@ describe("app", () => {
             "https://calendar.example.com/calendar?view=week",
         );
 
+        expect((await app.request("/healthz")).status).toBe(200);
+
         const development = setup({ APP_ENV: "development" });
         expect((await development.app.request("/")).status).toBe(200);
     });
