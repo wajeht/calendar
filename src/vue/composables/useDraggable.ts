@@ -1,21 +1,40 @@
-import { computed, ref } from "vue";
+import { computed, ref, type Ref } from "vue";
 
 const INTERACTIVE_SELECTOR = "button, a, input, select, textarea, [role='button'], [data-no-drag]";
 
-function getViewportSize() {
+interface ViewportSize {
+    width: number;
+    height: number;
+}
+
+interface DragState {
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startOffsetX: number;
+    startOffsetY: number;
+    rect: DOMRect;
+}
+
+function getViewportSize(): ViewportSize {
     return {
         width: window.innerWidth,
         height: window.innerHeight,
     };
 }
 
-export function useDraggable(elementRef, viewportSize = getViewportSize) {
+export function useDraggable(
+    elementRef: Readonly<Ref<HTMLElement | null>>,
+    viewportSize: () => ViewportSize = getViewportSize,
+) {
     const isDragging = ref(false);
     const dragOffset = ref({ x: 0, y: 0 });
-    let dragState = null;
+    let dragState: DragState | null = null;
 
-    function handleDragStart(event) {
-        if (event.button !== 0 || event.target.closest(INTERACTIVE_SELECTOR)) return;
+    function handleDragStart(event: PointerEvent) {
+        const { currentTarget: handle, target } = event;
+        if (!(handle instanceof Element) || !(target instanceof Element)) return;
+        if (event.button !== 0 || target.closest(INTERACTIVE_SELECTOR)) return;
 
         const element = elementRef.value;
         if (!element) return;
@@ -29,10 +48,10 @@ export function useDraggable(elementRef, viewportSize = getViewportSize) {
             rect: element.getBoundingClientRect(),
         };
         isDragging.value = true;
-        event.currentTarget.setPointerCapture(event.pointerId);
+        handle.setPointerCapture(event.pointerId);
     }
 
-    function handleDragMove(event) {
+    function handleDragMove(event: PointerEvent) {
         if (!dragState || event.pointerId !== dragState.pointerId) return;
 
         const { width, height } = viewportSize();
@@ -48,11 +67,12 @@ export function useDraggable(elementRef, viewportSize = getViewportSize) {
         };
     }
 
-    function handleDragEnd(event) {
+    function handleDragEnd(event: PointerEvent) {
         if (!dragState || event.pointerId !== dragState.pointerId) return;
 
-        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-            event.currentTarget.releasePointerCapture(event.pointerId);
+        const handle = event.currentTarget;
+        if (handle instanceof Element && handle.hasPointerCapture(event.pointerId)) {
+            handle.releasePointerCapture(event.pointerId);
         }
         dragState = null;
         isDragging.value = false;

@@ -82,6 +82,86 @@ test("sets up a password, adds a calendar, and shows its events", async ({ page 
     await calendarServer.stop(true);
 });
 
+/** Continues with the password and the calendar from the previous test. */
+test("asks visitors to sign in before it shows a private event", async ({ page }) => {
+    await page.goto("/");
+    await page.request.post("/api/auth", { data: { password } });
+    const context = await (await page.request.get("/api/auth/me")).json();
+    const { id } = context.data.calendars[0];
+    await page.request.put(`/api/calendars/${id}`, { data: { show_details_to_public: false } });
+    await page.context().clearCookies();
+    await page.evaluate(() => localStorage.clear());
+
+    await page.reload();
+    await expect(page.getByText("Planning")).toBeHidden();
+    await page.getByText("Private").click();
+    await page.locator("#password").fill(password);
+    await page.getByRole("button", { name: "Login" }).click();
+
+    const details = page.getByRole("dialog").filter({ hasText: "Event Details" });
+    await expect(details.getByText("Bring the roadmap")).toBeVisible();
+    await expect(details.getByText("Work")).toBeVisible();
+});
+
+/** Continues with the password and the calendar from the previous tests. */
+test("changes, exports, imports, and deletes calendars in the settings", async ({ page }) => {
+    const problems = collectProblems(page);
+    await page.goto("/");
+    await page.getByRole("button", { name: "Manage Calendars" }).click();
+    await page.getByRole("button", { name: "Login" }).click();
+    await page.locator("#password").fill(password);
+    await page.getByRole("button", { name: "Login" }).last().click();
+    await expect(page.getByText("Authentication successful")).toBeVisible();
+
+    await page.getByRole("button", { name: "Manage Calendars" }).click();
+    const settings = page.getByRole("dialog").filter({ hasText: "Settings" }).first();
+    await settings.getByRole("button", { name: "Edit" }).click();
+    await page.locator("#edit-calendar-name").fill("Office");
+    await page.getByRole("button", { name: "Update Calendar" }).click();
+    await expect(page.getByRole("cell", { name: "Office" })).toBeVisible();
+
+    await settings.getByRole("button", { name: "Preferences" }).click();
+    await page.locator("#theme-select").selectOption("dark");
+    await expect(page.locator("html")).toHaveClass(/dark/);
+
+    const download = page.waitForEvent("download");
+    await settings.getByRole("button", { name: "Export Settings" }).click();
+    const exportedFile = await (await download).path();
+    expect(await Bun.file(exportedFile).json()).toMatchObject({ calendars: [{ name: "Office" }] });
+
+    await settings.getByRole("button", { name: "Generate Feed URL" }).click();
+    await page
+        .getByRole("dialog")
+        .filter({ hasText: "Select Feed Calendars" })
+        .getByText("Office")
+        .click();
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(settings.getByText("1 calendar", { exact: true })).toBeVisible();
+    const feedUrl = await settings.locator("code").innerText();
+    expect(new URL(feedUrl).pathname).toMatch(/^\/api\/feed\/\w+\.ics$/);
+
+    await settings.getByRole("button", { name: "Calendars", exact: true }).click();
+    await settings.getByRole("button", { name: "Delete" }).click();
+    await page
+        .getByRole("dialog")
+        .filter({ hasText: "Delete Confirmation" })
+        .getByRole("button", { name: "Delete" })
+        .click();
+    await expect(page.getByText("No calendars configured")).toBeVisible();
+
+    await settings.getByRole("button", { name: "Preferences" }).click();
+    await page.locator("input[type=file]").setInputFiles({
+        name: "calendars.json",
+        mimeType: "application/json",
+        buffer: Buffer.from(await Bun.file(exportedFile).text()),
+    });
+    await expect(page.getByText("Settings imported successfully")).toBeVisible();
+    await settings.getByRole("button", { name: "Calendars", exact: true }).click();
+    await expect(page.getByRole("cell", { name: "Office" })).toBeVisible();
+
+    expect(problems.filter((problem) => !problem.includes("ERR_FAILED"))).toEqual([]);
+});
+
 test("keeps the view in the URL, and the theme after a reload", async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("calendar:theme", "dark"));
     await page.goto("/?view=month");

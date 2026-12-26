@@ -1,9 +1,15 @@
+export interface TextPart {
+    text: string;
+    href?: string;
+    external?: boolean;
+}
+
 const emailPattern = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 const phonePattern = /^(\+?1[-.\s]?)?\(?([0-9]{3})\)?[-.\s]?([0-9]{3})[-.\s]?([0-9]{4})$/;
 const trailingPunctuationPattern = /^(.+?)([.,;:!?)\]}>]+)$/;
 
-export function getSafeHttpUrl(value) {
-    if (!value || typeof value !== "string") return "";
+export function getSafeHttpUrl(value: string | null | undefined): string {
+    if (!value) return "";
 
     try {
         const url = new URL(value);
@@ -13,10 +19,10 @@ export function getSafeHttpUrl(value) {
     }
 }
 
-export function linkifyText(text) {
-    if (!text || typeof text !== "string") return [];
+export function linkifyText(text: string): TextPart[] {
+    if (!text) return [];
 
-    const parts = [];
+    const parts: TextPart[] = [];
     for (const word of text.split(/(\s+)/)) {
         if (/^\s+$/.test(word)) {
             parts.push({ text: word });
@@ -36,7 +42,7 @@ export function linkifyText(text) {
             parts.push(href ? { text: value, href, external: true } : { text: word });
         }
 
-        if (trailingPunctuation && parts.at(-1).href) {
+        if (trailingPunctuation && parts.at(-1)?.href) {
             parts.push({ text: trailingPunctuation });
         }
     }

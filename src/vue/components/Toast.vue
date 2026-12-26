@@ -1,17 +1,14 @@
-<script setup>
-import { useToast } from "../composables/useToast";
+<script setup lang="ts">
+import { useToast, type ToastType } from "../composables/useToast.js";
 
 const { toasts, removeToast } = useToast();
 
-function getIcon(type) {
-    const icons = {
-        success: "✓",
-        error: "✕",
-        warning: "⚠",
-        info: "ℹ",
-    };
-    return icons[type] || icons.info;
-}
+const icons: Record<ToastType, string> = {
+    success: "✓",
+    error: "✕",
+    warning: "⚠",
+    info: "ℹ",
+};
 </script>
 
 <template>
@@ -39,7 +36,7 @@ function getIcon(type) {
                                 toast.type === 'info' ? 'text-blue-500' : '',
                             ]"
                         >
-                            {{ getIcon(toast.type) }}
+                            {{ icons[toast.type] }}
                         </div>
                         <div
                             class="flex-1 text-sm text-gray-800 dark:text-gray-200 leading-relaxed"

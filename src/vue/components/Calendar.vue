@@ -1,5 +1,14 @@
-<script setup>
-import { ref, onMounted, onUnmounted, reactive, useTemplateRef, defineAsyncComponent } from "vue";
+<script setup lang="ts">
+import {
+    ref,
+    shallowRef,
+    onMounted,
+    onUnmounted,
+    reactive,
+    useTemplateRef,
+    defineAsyncComponent,
+} from "vue";
+import type { CalendarOptions, EventApi, EventClickArg } from "@fullcalendar/core";
 import FullCalendar from "@fullcalendar/vue3";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
@@ -24,31 +33,51 @@ const SetupPasswordModal = defineAsyncComponent(
     async () => (await import("./modals/ModalSetupPassword.vue")).default,
 );
 
-import { useToast } from "../composables/useToast";
+import { useToast } from "../composables/useToast.js";
 import { useAuthStore } from "../composables/useAuthStore.js";
 import { useTheme } from "../composables/useTheme.js";
 import { useLogger } from "../composables/useLogger.js";
+import type { Calendar, CalendarEvent, CalendarSource, DisplayedEvent } from "../types.js";
 import { formatLocalDate } from "../utils/date.js";
+
+/** Finds an event again after signing in, when the server sends the details. */
+interface EventIdentity {
+    calendarId: string | null;
+    uid: string;
+    start: number | null;
+    end: number | null;
+    allDay: boolean;
+}
+
+interface ConfirmDialog {
+    show: boolean;
+    title: string;
+    message: string;
+    type: string;
+    confirmText: string;
+    resolve: (() => void) | null;
+    reject: (() => void) | null;
+}
 
 const toast = useToast();
 const logger = useLogger("Calendar");
 const auth = useAuthStore();
 const { initialize: initTheme } = useTheme();
-const calendars = ref([]);
+const calendars = ref<Calendar[]>([]);
 
 const calendarRef = useTemplateRef("calendarRef");
-const eventSources = ref([]);
+const eventSources = ref<CalendarSource[]>([]);
 
 const showPasswordModal = ref(false);
 const showSettingsModal = ref(false);
 const showEventModal = ref(false);
 const showSetupPasswordModal = ref(false);
-const selectedEvent = ref(null);
-const selectedEventCalendar = ref(null);
-const pendingPrivateEvent = ref(null);
+const selectedEvent = shallowRef<DisplayedEvent | null>(null);
+const selectedEventCalendar = ref<CalendarSource | null>(null);
+const pendingPrivateEvent = ref<EventIdentity | null>(null);
 const settingsInitialTab = ref("calendars");
 
-const confirmDialog = reactive({
+const confirmDialog = reactive<ConfirmDialog>({
     show: false,
     title: "",
     message: "",
@@ -62,7 +91,7 @@ const confirmDialog = reactive({
     },
 });
 
-const viewMappings = {
+const viewMappings: Record<string, string> = {
     month: "dayGridMonth",
     week: "timeGridWeek",
     day: "timeGridDay",
@@ -71,7 +100,7 @@ const viewMappings = {
 
 function getInitialView() {
     const params = new URLSearchParams(window.location.search);
-    return viewMappings[params.get("view")] || "timeGridWeek";
+    return viewMappings[params.get("view") ?? ""] || "timeGridWeek";
 }
 
 function getInitialDate() {
@@ -79,7 +108,7 @@ function getInitialDate() {
     return params.get("date") || undefined;
 }
 
-const calendarOptions = ref({
+const calendarOptions = ref<CalendarOptions>({
     plugins: [dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin, iCalendarPlugin],
     initialView: getInitialView(),
     initialDate: getInitialDate(),
@@ -114,7 +143,7 @@ const calendarOptions = ref({
     datesSet: updateURL,
 });
 
-function getEventClassNames(arg) {
+function getEventClassNames(arg: { event: EventApi }) {
     const end = arg.event.end ?? arg.event.start;
     return end && end < new Date() ? ["fc-event-past"] : [];
 }
@@ -157,7 +186,7 @@ function handlePasswordConfigured() {
     showPasswordModal.value = true;
 }
 
-function getEventIdentity(event) {
+function getEventIdentity(event: EventApi): EventIdentity {
     return {
         calendarId: event.source?.id ?? null,
         uid: event.extendedProps?.uid || "",
@@ -167,8 +196,7 @@ function getEventIdentity(event) {
     };
 }
 
-function isSameEvent(event, identity) {
-    if (!identity) return false;
+function isSameEvent(event: CalendarEvent, identity: EventIdentity): boolean {
     if (event.extendedProps?.uid && identity.uid && event.extendedProps.uid !== identity.uid) {
         return false;
     }
@@ -183,13 +211,13 @@ function isSameEvent(event, identity) {
     );
 }
 
-function showEvent(event, sourceCalendar) {
+function showEvent(event: DisplayedEvent, sourceCalendar: CalendarSource | null) {
     selectedEvent.value = event;
     selectedEventCalendar.value = sourceCalendar;
     showEventModal.value = true;
 }
 
-function handleEventClick(info) {
+function handleEventClick(info: EventClickArg) {
     info.jsEvent.preventDefault();
 
     if (
@@ -202,8 +230,10 @@ function handleEventClick(info) {
         return;
     }
 
-    const sourceCalendar = eventSources.value.find((es) => es.id == info.event.source.id);
-    showEvent(info.event, sourceCalendar);
+    const sourceCalendar = eventSources.value.find(
+        ({ id }) => String(id) === info.event.source?.id,
+    );
+    showEvent(info.event, sourceCalendar ?? null);
 }
 
 function closeEventModal() {
@@ -212,19 +242,19 @@ function closeEventModal() {
     selectedEventCalendar.value = null;
 }
 
-function handleEventSourceFailure(error) {
+function handleEventSourceFailure(error: unknown) {
     console.error("Calendar load failed:", error);
     toast.error("Failed to load calendar events");
 }
 
-function showPendingPrivateEvent(calendarData) {
+function showPendingPrivateEvent(calendarData: Calendar[]) {
     const pending = pendingPrivateEvent.value;
     pendingPrivateEvent.value = null;
     if (!pending) return;
 
-    const sourceCalendar = calendarData.find((cal) => cal.id == pending.calendarId);
+    const sourceCalendar = calendarData.find((cal) => String(cal.id) === pending.calendarId);
     const event = sourceCalendar?.events?.find((event) => isSameEvent(event, pending));
-    if (!event) return;
+    if (!sourceCalendar || !event) return;
 
     showEvent(event, sourceCalendar);
 }
@@ -239,7 +269,7 @@ async function handleAuthenticated() {
     settingsInitialTab.value = "calendars";
 }
 
-function updateCalendarSources(calendarData) {
+function updateCalendarSources(calendarData: Calendar[]) {
     const calendar = calendarRef.value?.getApi();
     if (!calendar) return;
 
@@ -250,7 +280,7 @@ function updateCalendarSources(calendarData) {
         if (!cal?.id) continue;
 
         calendar.addEventSource({
-            id: cal.id,
+            id: String(cal.id),
             events: cal.events || [],
             color: cal.color,
         });
@@ -270,13 +300,13 @@ async function reloadCalendars() {
         const { calendars: data } = await auth.refresh();
         calendars.value = data;
         updateCalendarSources(data);
-    } catch (error) {
+    } catch {
         toast.error("Failed to load calendars");
     }
 }
 
 function updateURL() {
-    const calendar = calendarRef.value.getApi();
+    const calendar = calendarRef.value?.getApi();
     if (!calendar) return;
 
     const view = calendar.view;
@@ -287,7 +317,7 @@ function updateURL() {
     const viewName =
         Object.keys(viewMappings).find((key) => viewMappings[key] === view.type) || "week";
 
-    const url = new URL(window.location);
+    const url = new URL(window.location.href);
     url.searchParams.set("view", viewName);
 
     if (currentDate !== today) {
@@ -300,9 +330,9 @@ function updateURL() {
 }
 
 const lastKnownDate = ref(formatLocalDate(new Date()));
-const midnightTimeout = ref(null);
+const midnightTimeout = ref<ReturnType<typeof setTimeout> | null>(null);
 
-function navigateToTodayIfNeeded(previousDate) {
+function navigateToTodayIfNeeded(previousDate: string) {
     const calendar = calendarRef.value?.getApi();
     if (!calendar) return;
 
@@ -350,7 +380,7 @@ function scheduleMidnightUpdate() {
     midnight.setDate(midnight.getDate() + 1);
     midnight.setHours(0, 0, 0, 100); // 100ms after midnight
 
-    const msUntilMidnight = midnight - now;
+    const msUntilMidnight = midnight.getTime() - now.getTime();
     midnightTimeout.value = setTimeout(handleDateChange, msUntilMidnight);
 }
 
@@ -422,8 +452,8 @@ onUnmounted(() => {
             :message="confirmDialog.message"
             :type="confirmDialog.type"
             :confirm-text="confirmDialog.confirmText"
-            @confirm="confirmDialog.resolve"
-            @cancel="confirmDialog.reject"
+            @confirm="confirmDialog.resolve?.()"
+            @cancel="confirmDialog.reject?.()"
         />
 
         <SetupPasswordModal

@@ -1,16 +1,17 @@
 import { watch, onBeforeUnmount } from "vue";
 import { api } from "../api.js";
-import { useAuthStore } from "./useAuthStore.js";
+import type { Theme } from "../types.js";
+import { normalizeTheme, useAuthStore } from "./useAuthStore.js";
 
-let mediaQueryListener = null;
-let mediaQuery = null;
+let mediaQueryListener: (() => void) | null = null;
+let mediaQuery: MediaQueryList | null = null;
 
-function getSystemTheme() {
+function getSystemTheme(): Exclude<Theme, "system"> {
     if (typeof window === "undefined") return "light";
     return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
-function applyTheme(themeValue) {
+function applyTheme(themeValue: Theme) {
     const root = document.documentElement;
     const effectiveTheme = themeValue === "system" ? getSystemTheme() : themeValue;
 
@@ -23,7 +24,7 @@ function applyTheme(themeValue) {
     root.style.colorScheme = effectiveTheme;
 }
 
-function setupMediaQueryListener(authStore) {
+function setupMediaQueryListener(authStore: ReturnType<typeof useAuthStore>) {
     if (typeof window === "undefined") return;
 
     mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
@@ -59,7 +60,8 @@ export function useTheme() {
         );
     }
 
-    async function setTheme(newTheme) {
+    async function setTheme(value: string) {
+        const newTheme = normalizeTheme(value) ?? "system";
         const previousTheme = auth.theme.value;
 
         auth.setTheme(newTheme);

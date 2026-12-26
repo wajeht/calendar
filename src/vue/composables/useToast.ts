@@ -1,15 +1,30 @@
 import { ref } from "vue";
 
+export type ToastType = "success" | "error" | "warning" | "info";
+
+interface Toast {
+    id: number;
+    message: string;
+    type: ToastType;
+    title: string | null;
+    visible: boolean;
+}
+
 const MAX_TOASTS = 5;
-const toasts = ref([]);
+const toasts = ref<Toast[]>([]);
 let toastId = 0;
 
 export function useToast() {
-    function addToast(message, type = "info", title = null, duration = 5000) {
+    function addToast(
+        message: string,
+        type: ToastType = "info",
+        title: string | null = null,
+        duration = 5000,
+    ): number | undefined {
         if (!message) return;
 
         const id = ++toastId;
-        const toast = {
+        const toast: Toast = {
             id,
             message,
             type,
@@ -33,26 +48,26 @@ export function useToast() {
         return id;
     }
 
-    function removeToast(id) {
+    function removeToast(id: number | undefined) {
         const index = toasts.value.findIndex((t) => t.id === id);
         if (index > -1) {
             toasts.value.splice(index, 1);
         }
     }
 
-    function success(message, title = null, duration = 5000) {
+    function success(message: string, title: string | null = null, duration = 5000) {
         return addToast(message, "success", title, duration);
     }
 
-    function error(message, title = null, duration = 8000) {
+    function error(message: string, title: string | null = null, duration = 8000) {
         return addToast(message, "error", title, duration);
     }
 
-    function warning(message, title = null, duration = 6000) {
+    function warning(message: string, title: string | null = null, duration = 6000) {
         return addToast(message, "warning", title, duration);
     }
 
-    function info(message, title = null, duration = 5000) {
+    function info(message: string, title: string | null = null, duration = 5000) {
         return addToast(message, "info", title, duration);
     }
 

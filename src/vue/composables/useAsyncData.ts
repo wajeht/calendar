@@ -1,12 +1,15 @@
-import { ref, onBeforeUnmount } from "vue";
+import { ref, shallowRef, onBeforeUnmount } from "vue";
 
-export function useAsyncData(fetcher, options = {}) {
+export function useAsyncData<Data>(
+    fetcher: (options: { signal: AbortSignal }) => Promise<Data>,
+    options: { immediate?: boolean } = {},
+) {
     const { immediate = true } = options;
 
-    const data = ref(null);
-    const error = ref(null);
+    const data = shallowRef<Data | null>(null);
+    const error = shallowRef<unknown>(null);
     const loading = ref(false);
-    let controller = null;
+    let controller: AbortController | null = null;
 
     function abort() {
         if (controller) {
@@ -15,7 +18,7 @@ export function useAsyncData(fetcher, options = {}) {
         }
     }
 
-    async function refresh() {
+    async function refresh(): Promise<Data | undefined> {
         abort();
         controller = new AbortController();
         loading.value = true;
@@ -25,7 +28,7 @@ export function useAsyncData(fetcher, options = {}) {
             data.value = result;
             return result;
         } catch (err) {
-            if (err && err.name === "AbortError") return;
+            if (err instanceof Error && err.name === "AbortError") return;
             error.value = err;
             throw err;
         } finally {

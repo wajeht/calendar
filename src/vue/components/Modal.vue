@@ -1,35 +1,22 @@
-<script setup>
+<script setup lang="ts">
 import { computed, useTemplateRef, onMounted, onUnmounted, ref } from "vue";
 import { useModalStack } from "../composables/useModalStack.js";
 import { useDraggable } from "../composables/useDraggable.js";
 
 const { modalStack, handleEscape } = useModalStack();
 
-const props = defineProps({
-    title: {
-        type: String,
-        default: "",
-    },
-    size: {
-        type: String,
-        default: "default",
-        validator: (value) => ["default", "large", "xl"].includes(value),
-    },
-    highZIndex: {
-        type: Boolean,
-        default: false,
-    },
-    closable: {
-        type: Boolean,
-        default: true,
-    },
-    bodyPadding: {
-        type: Boolean,
-        default: true,
-    },
-});
+const props = withDefaults(
+    defineProps<{
+        title?: string;
+        size?: "default" | "large" | "xl";
+        highZIndex?: boolean;
+        closable?: boolean;
+        bodyPadding?: boolean;
+    }>(),
+    { title: "", size: "default", closable: true, bodyPadding: true },
+);
 
-const emit = defineEmits(["close"]);
+const emit = defineEmits<{ close: [] }>();
 
 const dialogRef = useTemplateRef("dialogRef");
 const isClosing = ref(false);
@@ -37,7 +24,7 @@ const isVisible = ref(false);
 const { isDragging, dragStyle, handleDragStart, handleDragMove, handleDragEnd } =
     useDraggable(dialogRef);
 
-function handleDialogClick(event) {
+function handleDialogClick(event: MouseEvent) {
     event.stopPropagation();
 }
 

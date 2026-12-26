@@ -1,26 +1,23 @@
-<script setup>
+<script setup lang="ts">
 import { reactive, ref } from "vue";
 import { api } from "../../api.js";
-import { useToast } from "../../composables/useToast";
+import { errorMessage, showFieldErrors } from "../../utils/errors.js";
+import { useToast } from "../../composables/useToast.js";
+import type { CalendarForm } from "../../types.js";
 import Modal from "../../components/Modal.vue";
 import Button from "../../components/Button.vue";
 import FormGroup from "../../components/FormGroup.vue";
 import Input from "../../components/Input.vue";
 import Checkbox from "../../components/Checkbox.vue";
 
-const props = defineProps({
-    highZIndex: {
-        type: Boolean,
-        default: false,
-    },
-});
+const props = defineProps<{ highZIndex?: boolean }>();
 
-const emit = defineEmits(["close", "calendar-added"]);
+const emit = defineEmits<{ close: []; "calendar-added": [] }>();
 
 const toast = useToast();
 const isLoading = ref(false);
 
-const newCalendar = reactive({
+const newCalendar = reactive<CalendarForm>({
     name: "",
     url: "",
     color: "#3b82f6",
@@ -60,16 +57,10 @@ async function handleSubmit() {
             resetForm();
         } else {
             toast.error(result.message || "Failed to add calendar");
-            if (result.errors) {
-                Object.keys(result.errors).forEach((field) => {
-                    if (errors.hasOwnProperty(field)) {
-                        errors[field] = result.errors[field];
-                    }
-                });
-            }
+            showFieldErrors(errors, result.errors);
         }
     } catch (error) {
-        toast.error("Error adding calendar: " + error.message);
+        toast.error("Error adding calendar: " + errorMessage(error));
     } finally {
         isLoading.value = false;
     }

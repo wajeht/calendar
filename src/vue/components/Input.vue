@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import { computed, ref, useTemplateRef } from "vue";
 
 defineOptions({
@@ -8,29 +8,12 @@ defineOptions({
 const inputRef = useTemplateRef("inputRef");
 const showPassword = ref(false);
 
-const model = defineModel({
-    type: [String, Number],
-    default: "",
-});
+const model = defineModel<string>({ default: "" });
 
-const props = defineProps({
-    type: {
-        type: String,
-        default: "text",
-    },
-    placeholder: {
-        type: String,
-        default: "",
-    },
-    disabled: {
-        type: Boolean,
-        default: false,
-    },
-    required: {
-        type: Boolean,
-        default: false,
-    },
-});
+const props = withDefaults(
+    defineProps<{ type?: string; placeholder?: string; disabled?: boolean; required?: boolean }>(),
+    { type: "text", placeholder: "" },
+);
 
 function focus() {
     inputRef.value?.focus();
@@ -54,7 +37,7 @@ const inputType = computed(() => {
 });
 
 const inputClasses = computed(() => {
-    const classes = [];
+    const classes: string[] = [];
 
     if (props.type === "color") {
         classes.push("h-8 px-0.5");

@@ -1,27 +1,13 @@
-<script setup>
+<script setup lang="ts">
 import Modal from "../../components/Modal.vue";
 import Button from "../../components/Button.vue";
 
-const props = defineProps({
-    title: {
-        type: String,
-        default: "Confirm",
-    },
-    message: {
-        type: String,
-        required: true,
-    },
-    type: {
-        type: String,
-        default: "default",
-    },
-    confirmText: {
-        type: String,
-        default: "Confirm",
-    },
-});
+const props = withDefaults(
+    defineProps<{ title?: string; message: string; type?: string; confirmText?: string }>(),
+    { title: "Confirm", type: "default", confirmText: "Confirm" },
+);
 
-const emit = defineEmits(["confirm", "cancel"]);
+const emit = defineEmits<{ confirm: []; cancel: [] }>();
 </script>
 
 <template>

@@ -1,9 +1,13 @@
-import { ref, computed } from "vue";
+import { ref, computed, type Ref } from "vue";
 import { useAuthStore } from "./useAuthStore.js";
 
 const WIDGET_SRC = "https://cdn.jsdelivr.net/npm/@cap.js/widget@0.1.61";
 
-export function useCap(widget) {
+export interface CapWidget extends HTMLElement {
+    reset?(): void;
+}
+
+export function useCap(widget: Readonly<Ref<CapWidget | null>>) {
     const auth = useAuthStore();
     const token = ref("");
 
@@ -20,7 +24,7 @@ export function useCap(widget) {
         document.head.appendChild(script);
     }
 
-    function onSolve(event) {
+    function onSolve(event: CustomEvent<{ token?: string }>) {
         token.value = event.detail?.token || "";
     }
 
@@ -33,7 +37,7 @@ export function useCap(widget) {
     // Cap tokens are single-use — imperatively reset the widget so it can be
     // re-solved after a failed login. The resulting reset event clears the token.
     function reset() {
-        widget?.value?.reset?.();
+        widget.value?.reset?.();
     }
 
     return {

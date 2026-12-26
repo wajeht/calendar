@@ -1,13 +1,8 @@
-<script setup>
+<script setup lang="ts">
 import { computed } from "vue";
 import { linkifyText } from "../utils/linkify.js";
 
-const props = defineProps({
-    text: {
-        type: String,
-        default: "",
-    },
-});
+const props = withDefaults(defineProps<{ text?: string }>(), { text: "" });
 
 const parts = computed(() => linkifyText(props.text));
 </script>

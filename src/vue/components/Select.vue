@@ -1,23 +1,11 @@
-<script setup>
+<script setup lang="ts">
 import { computed, useTemplateRef } from "vue";
 
 const selectRef = useTemplateRef("selectRef");
 
-const model = defineModel({
-    type: [String, Number],
-    default: "",
-});
+const model = defineModel<string>({ default: "" });
 
-const props = defineProps({
-    disabled: {
-        type: Boolean,
-        default: false,
-    },
-    required: {
-        type: Boolean,
-        default: false,
-    },
-});
+const props = defineProps<{ disabled?: boolean; required?: boolean }>();
 
 function focus() {
     selectRef.value?.focus();
@@ -30,7 +18,7 @@ function blur() {
 defineExpose({ focus, blur });
 
 const selectClasses = computed(() => {
-    const classes = [];
+    const classes: string[] = [];
 
     if (props.disabled) {
         classes.push("bg-gray-100 dark:bg-gray-800 cursor-not-allowed opacity-50");

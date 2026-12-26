@@ -1,38 +1,30 @@
-<script setup>
+<script setup lang="ts">
 import { ref } from "vue";
 import { api } from "../../api.js";
-import { useToast } from "../../composables/useToast";
+import { errorMessage } from "../../utils/errors.js";
+import { useToast } from "../../composables/useToast.js";
+import type { Calendar } from "../../types.js";
 import Modal from "../../components/Modal.vue";
 import Button from "../../components/Button.vue";
 import Checkbox from "../../components/Checkbox.vue";
 
-const props = defineProps({
-    calendars: {
-        type: Array,
-        required: true,
-    },
-    selectedCalendars: {
-        type: Array,
-        default: () => [],
-    },
-    highZIndex: {
-        type: Boolean,
-        default: false,
-    },
-});
+const props = withDefaults(
+    defineProps<{ calendars: Calendar[]; selectedCalendars?: number[]; highZIndex?: boolean }>(),
+    { selectedCalendars: () => [] },
+);
 
-const emit = defineEmits(["close", "calendars-updated"]);
+const emit = defineEmits<{ close: []; "calendars-updated": [calendarIds: number[]] }>();
 
 const toast = useToast();
 const isLoading = ref(false);
 
 const selected = ref([...props.selectedCalendars]);
 
-function isSelected(calendarId) {
+function isSelected(calendarId: number) {
     return selected.value.includes(calendarId);
 }
 
-function toggleCalendar(calendarId, checked) {
+function toggleCalendar(calendarId: number, checked: boolean) {
     if (checked) {
         if (!selected.value.includes(calendarId)) {
             selected.value.push(calendarId);
@@ -57,7 +49,7 @@ async function handleSave() {
             toast.error(result.message || "Failed to update feed calendars");
         }
     } catch (error) {
-        toast.error("Error updating feed calendars: " + error.message);
+        toast.error("Error updating feed calendars: " + errorMessage(error));
     } finally {
         isLoading.value = false;
     }

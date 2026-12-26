@@ -1,22 +1,15 @@
-<script setup>
+<script setup lang="ts">
 import { api } from "../../api.js";
+import { errorMessage } from "../../utils/errors.js";
 import { ref } from "vue";
-import { useToast } from "../../composables/useToast";
+import { useToast } from "../../composables/useToast.js";
+import type { Calendar } from "../../types.js";
 import Modal from "../../components/Modal.vue";
 import Button from "../../components/Button.vue";
 
-const props = defineProps({
-    calendar: {
-        type: Object,
-        required: true,
-    },
-    highZIndex: {
-        type: Boolean,
-        default: false,
-    },
-});
+const props = defineProps<{ calendar: Calendar; highZIndex?: boolean }>();
 
-const emit = defineEmits(["close", "calendar-deleted"]);
+const emit = defineEmits<{ close: []; "calendar-deleted": [] }>();
 
 const isLoading = ref(false);
 const toast = useToast();
@@ -33,7 +26,7 @@ async function handleConfirm() {
             toast.error(result.message || "Failed to delete calendar");
         }
     } catch (error) {
-        toast.error("Error deleting calendar: " + error.message);
+        toast.error("Error deleting calendar: " + errorMessage(error));
     } finally {
         isLoading.value = false;
     }

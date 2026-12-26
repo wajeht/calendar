@@ -1,29 +1,18 @@
-<script setup>
+<script setup lang="ts">
 import { computed } from "vue";
 
-const props = defineProps({
-    variant: {
-        type: String,
-        default: "default",
-        validator: (value) => ["default", "primary", "danger", "warning"].includes(value),
-    },
-    size: {
-        type: String,
-        default: "default",
-        validator: (value) => ["default", "small"].includes(value),
-    },
-    disabled: {
-        type: Boolean,
-        default: false,
-    },
-    loading: {
-        type: Boolean,
-        default: false,
-    },
-});
+const props = withDefaults(
+    defineProps<{
+        variant?: "default" | "primary" | "danger" | "warning";
+        size?: "default" | "small";
+        disabled?: boolean;
+        loading?: boolean;
+    }>(),
+    { variant: "default", size: "default" },
+);
 
 const buttonClasses = computed(() => {
-    const classes = [];
+    const classes: string[] = [];
 
     switch (props.variant) {
         case "primary":

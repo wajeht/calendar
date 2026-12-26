@@ -1,28 +1,16 @@
-<script setup>
+<script setup lang="ts">
 import { computed } from "vue";
 
-const props = defineProps({
-    label: {
-        type: String,
-        default: "",
-    },
-    inputId: {
-        type: String,
-        default: "",
-    },
-    required: {
-        type: Boolean,
-        default: false,
-    },
-    error: {
-        type: String,
-        default: "",
-    },
-    helpText: {
-        type: String,
-        default: "",
-    },
-});
+const props = withDefaults(
+    defineProps<{
+        label?: string;
+        inputId?: string;
+        required?: boolean;
+        error?: string;
+        helpText?: string;
+    }>(),
+    { label: "", inputId: "", error: "", helpText: "" },
+);
 
 const labelComponent = computed(() => (props.inputId ? "label" : "div"));
 </script>

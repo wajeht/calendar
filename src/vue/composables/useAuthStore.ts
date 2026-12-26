@@ -1,5 +1,7 @@
-import { api } from "../api.js";
 import { reactive, toRef } from "vue";
+import { api } from "../api.js";
+import type { AppData, Calendar, Feed, Theme } from "../types.js";
+import { errorMessage } from "../utils/errors.js";
 import { useToast } from "./useToast.js";
 import { useLogger } from "./useLogger.js";
 
@@ -7,13 +9,39 @@ const CACHE_KEY = "calendar:cache";
 const THEME_KEY = "calendar:theme";
 const CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
 
+interface AuthState {
+    isAuthenticated: boolean;
+    /** `null` until the server answers. */
+    isPasswordConfigured: boolean | null;
+    cronSettings: AppData["cronSettings"] | null;
+    theme: Theme;
+    feedToken: Feed | null;
+    cap: AppData["cap"] | null;
+    isSyncing: boolean;
+}
+
+interface CachedData {
+    access: AppData["access"];
+    version: string | null;
+    theme: string;
+    data: Partial<AppData>;
+    _cachedAt: number;
+}
+
+interface InitialData {
+    calendars: Calendar[];
+    fromCache: boolean;
+    /** Replaces the cached calendars with the current ones. */
+    sync?: () => Promise<Calendar[]>;
+}
+
 const logger = useLogger("AuthStore");
 
-function normalizeTheme(value) {
+export function normalizeTheme(value: unknown): Theme | null {
     return value === "light" || value === "dark" || value === "system" ? value : null;
 }
 
-function getStoredTheme() {
+function getStoredTheme(): Theme {
     try {
         return normalizeTheme(localStorage.getItem(THEME_KEY)) || "system";
     } catch {
@@ -21,15 +49,17 @@ function getStoredTheme() {
     }
 }
 
-function setStoredTheme(value) {
+function setStoredTheme(value: unknown): void {
     const theme = normalizeTheme(value) || "system";
 
     try {
         localStorage.setItem(THEME_KEY, theme);
-    } catch {}
+    } catch {
+        // The browser can block storage. The app works without it.
+    }
 }
 
-const state = reactive({
+const state = reactive<AuthState>({
     isAuthenticated: false,
     isPasswordConfigured: null,
     cronSettings: null,
@@ -39,7 +69,7 @@ const state = reactive({
     isSyncing: false,
 });
 
-function getCache() {
+function getCache(): CachedData | null {
     try {
         const raw = localStorage.getItem(CACHE_KEY);
         if (!raw) return null;
@@ -65,7 +95,7 @@ function getCache() {
     }
 }
 
-function setCache(data) {
+function setCache(data: Partial<AppData>): void {
     try {
         const { feedToken: _feedToken, notModified: _notModified, ...cacheData } = data;
         const access = cacheData.access || (cacheData.isAuthenticated ? "auth" : "public");
@@ -81,16 +111,20 @@ function setCache(data) {
                 _cachedAt: Date.now(),
             }),
         );
-    } catch {}
+    } catch {
+        // The browser can block storage. The app works without it.
+    }
 }
 
 function clearCache() {
     try {
         localStorage.removeItem(CACHE_KEY);
-    } catch {}
+    } catch {
+        // The browser can block storage. The app works without it.
+    }
 }
 
-function applyData(data) {
+function applyData(data: Partial<AppData>): void {
     state.isAuthenticated = Boolean(data.isAuthenticated);
     state.isPasswordConfigured = Boolean(data.isPasswordConfigured);
     state.cronSettings = data.cronSettings || null;
@@ -121,7 +155,7 @@ export function useAuthStore() {
         return { calendars };
     }
 
-    async function initialize() {
+    async function initialize(): Promise<InitialData> {
         logger.log("Initialize started");
         const cached = getCache();
 
@@ -138,13 +172,13 @@ export function useAuthStore() {
         return { calendars, fromCache: false };
     }
 
-    async function fetchFreshData({ cache = null } = {}) {
+    async function fetchFreshData({ cache }: { cache: CachedData | null }): Promise<Calendar[]> {
         logger.log("Fetching fresh data from /me");
         state.isSyncing = true;
         try {
             const result = await api.auth.me({ version: cache?.version });
-            if (result?.success) {
-                let data = result.data || {};
+            if (result.success) {
+                let data: Partial<AppData> = result.data || {};
 
                 if (data.notModified && cache?.data && data.access === cache.access) {
                     data = {
@@ -162,10 +196,10 @@ export function useAuthStore() {
                 setCache(data);
                 return data.calendars || [];
             }
-            logger.error("Fetch failed - success:", result?.success, "status:", result?.status);
+            logger.error("Fetch failed - success:", result.success, "status:", result.status);
             return [];
         } catch (error) {
-            logger.error("Fetch error:", error.message);
+            logger.error("Fetch error:", errorMessage(error));
             toast.error("Failed to load app");
             return [];
         } finally {
@@ -186,16 +220,16 @@ export function useAuthStore() {
                 return false;
             }
         } catch (error) {
-            toast.error("Logout error: " + error.message);
+            toast.error("Logout error: " + errorMessage(error));
             return false;
         }
     }
 
-    function setFeedToken(tokenData) {
+    function setFeedToken(tokenData: Feed) {
         state.feedToken = tokenData;
     }
 
-    function setFeedCalendars(calendars) {
+    function setFeedCalendars(calendars: number[]) {
         if (state.feedToken) {
             state.feedToken.calendars = calendars;
         }
@@ -212,9 +246,9 @@ export function useAuthStore() {
         initialize,
         refresh,
         logout,
-        setPasswordConfigured: (value) => (state.isPasswordConfigured = value),
-        setTheme: (value) => {
-            state.theme = normalizeTheme(value) || "system";
+        setPasswordConfigured: (value: boolean) => (state.isPasswordConfigured = value),
+        setTheme: (value: Theme) => {
+            state.theme = value;
             setStoredTheme(state.theme);
         },
         setFeedToken,

@@ -1,10 +1,13 @@
-<script setup>
+<script setup lang="ts">
 import { ref, reactive, useTemplateRef, onMounted, computed, watch, toRef } from "vue";
-import { useToast } from "../../composables/useToast";
+import { useToast } from "../../composables/useToast.js";
+import type { Calendar } from "../../types.js";
 import { useAsyncData } from "../../composables/useAsyncData.js";
 import { useAuthStore } from "../../composables/useAuthStore.js";
 import { useTheme } from "../../composables/useTheme.js";
 import { api } from "../../api.js";
+import { errorMessage, showFieldErrors } from "../../utils/errors.js";
+import type { CronStatus } from "../../../cron.js";
 import Modal from "../../components/Modal.vue";
 import FormGroup from "../../components/FormGroup.vue";
 import Input from "../../components/Input.vue";
@@ -16,32 +19,26 @@ import EditCalendarModal from "./ModalEditCalendar.vue";
 import DeleteCalendarModal from "./ModalDeleteCalendar.vue";
 import FeedCalendarsModal from "./ModalFeedCalendars.vue";
 
-const props = defineProps({
-    calendars: {
-        type: Array,
-        default: () => [],
-    },
-    initialTab: {
-        type: String,
-        default: "calendars",
-    },
-    isAuthenticated: {
-        type: Boolean,
-        default: false,
-    },
-});
+const props = withDefaults(
+    defineProps<{ calendars?: Calendar[]; initialTab?: string; isAuthenticated?: boolean }>(),
+    { calendars: () => [], initialTab: "calendars" },
+);
 
-const emit = defineEmits(["close", "calendar-updated", "show-password-modal", "auth-changed"]);
+const emit = defineEmits<{
+    close: [];
+    "calendar-updated": [];
+    "show-password-modal": [];
+    "auth-changed": [];
+}>();
 const toast = useToast();
 const auth = useAuthStore();
 const { theme, setTheme } = useTheme();
 const isAuthenticated = toRef(props, "isAuthenticated");
 
-const cronSettings = reactive({
+const cronSettings = reactive<Partial<CronStatus> & Pick<CronStatus, "enabled" | "schedule">>({
     enabled: false,
     schedule: "0 */1 * * *",
-    status: "",
-    lastRun: "",
+    lastRun: null,
 });
 
 const { loading: isLoadingCron, refresh: fetchCronSettings } = useAsyncData(
@@ -62,8 +59,8 @@ async function getCronSettings() {
         }
         return result;
     } catch (error) {
-        toast.error("Error loading auto refresh settings: " + error.message);
-        return { success: false, message: error.message, errors: null, data: null };
+        toast.error("Error loading auto refresh settings: " + errorMessage(error));
+        return { success: false, message: errorMessage(error), errors: null, data: null };
     }
 }
 
@@ -88,8 +85,8 @@ async function updateCronSettings() {
             return result;
         }
     } catch (error) {
-        toast.error("Error updating auto refresh settings: " + error.message);
-        return { success: false, message: error.message, errors: null, data: null };
+        toast.error("Error updating auto refresh settings: " + errorMessage(error));
+        return { success: false, message: errorMessage(error), errors: null, data: null };
     } finally {
         isSavingCron.value = false;
     }
@@ -99,8 +96,8 @@ const activeTab = ref(isAuthenticated.value ? props.initialTab : "about");
 const showAddModal = ref(false);
 const showEditModal = ref(false);
 const showDeleteModal = ref(false);
-const editingCalendar = ref(null);
-const deletingCalendar = ref(null);
+const editingCalendar = ref<Calendar | null>(null);
+const deletingCalendar = ref<Calendar | null>(null);
 const importInput = useTemplateRef("importInput");
 
 const passwordForm = reactive({
@@ -129,12 +126,12 @@ const copyRightYear = computed(() => {
     return new Date().getFullYear();
 });
 
-function editCalendar(calendar) {
+function editCalendar(calendar: Calendar) {
     editingCalendar.value = calendar;
     showEditModal.value = true;
 }
 
-function deleteCalendar(calendar) {
+function deleteCalendar(calendar: Calendar) {
     deletingCalendar.value = calendar;
     showDeleteModal.value = true;
 }
@@ -176,16 +173,17 @@ async function exportCalendars() {
             toast.error(result.message || "Failed to export settings");
         }
     } catch (error) {
-        toast.error("Error exporting settings: " + error.message);
+        toast.error("Error exporting settings: " + errorMessage(error));
     }
 }
 
 function triggerImport() {
-    importInput.value.click();
+    importInput.value?.click();
 }
 
-async function importCalendars(event) {
-    const file = event.target.files[0];
+async function importCalendars(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
     if (!file) return;
 
     isImporting.value = true;
@@ -216,11 +214,11 @@ async function importCalendars(event) {
         if (error instanceof SyntaxError) {
             toast.error("Invalid JSON file format");
         } else {
-            toast.error("Error importing settings: " + error.message);
+            toast.error("Error importing settings: " + errorMessage(error));
         }
     } finally {
         isImporting.value = false;
-        event.target.value = "";
+        input.value = "";
     }
 }
 
@@ -234,7 +232,7 @@ async function logoutUser() {
             emit("close");
         }
     } catch (error) {
-        toast.error("Logout error: " + error.message);
+        toast.error("Logout error: " + errorMessage(error));
     } finally {
         isLoggingOut.value = false;
     }
@@ -255,7 +253,7 @@ async function refreshAllCalendars() {
             toast.error(result.message || "Failed to refresh calendars");
         }
     } catch (error) {
-        toast.error("Error refreshing calendars: " + error.message);
+        toast.error("Error refreshing calendars: " + errorMessage(error));
     } finally {
         isRefreshing.value = false;
     }
@@ -283,13 +281,7 @@ async function changePassword() {
             toast.success(result.message || "Password changed successfully");
         } else {
             toast.error(result.message || "Failed to change password");
-            if (result.errors) {
-                Object.keys(result.errors).forEach((field) => {
-                    if (passwordErrors.hasOwnProperty(field)) {
-                        passwordErrors[field] = result.errors[field];
-                    }
-                });
-            }
+            showFieldErrors(passwordErrors, result.errors);
         }
     } finally {
         changingPassword.value = false;
@@ -314,7 +306,7 @@ async function generateFeedToken() {
             toast.error(result.message || "Failed to generate feed URL");
         }
     } catch (error) {
-        toast.error("Error generating feed URL: " + error.message);
+        toast.error("Error generating feed URL: " + errorMessage(error));
     } finally {
         feedTokenRegenerating.value = false;
     }
@@ -337,7 +329,7 @@ async function regenerateFeedToken() {
             toast.error(result.message || "Failed to regenerate feed URL");
         }
     } catch (error) {
-        toast.error("Error regenerating feed URL: " + error.message);
+        toast.error("Error regenerating feed URL: " + errorMessage(error));
     } finally {
         feedTokenRegenerating.value = false;
     }
@@ -349,7 +341,7 @@ function copyFeedUrl() {
     toast.success("Feed URL copied to clipboard");
 }
 
-function handleFeedCalendarsUpdated(selectedIds) {
+function handleFeedCalendarsUpdated(selectedIds: number[]) {
     auth.setFeedCalendars(selectedIds);
     showCalendarPicker.value = false;
 }
@@ -367,7 +359,7 @@ const feedUrl = computed(() => {
     return window.location.origin + auth.feedToken.value.feedUrl;
 });
 
-function handleTabClick(tabName) {
+function handleTabClick(tabName: string) {
     if (!isAuthenticated.value && tabName !== "about") {
         return;
     }

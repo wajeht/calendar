@@ -1,25 +1,16 @@
-<script setup>
+<script setup lang="ts">
 import { computed } from "vue";
+import type { CalendarSource, DisplayedEvent } from "../../types.js";
 import Modal from "../../components/Modal.vue";
 import Button from "../../components/Button.vue";
 import LinkifiedText from "../../components/LinkifiedText.vue";
 import { getSafeHttpUrl } from "../../utils/linkify.js";
 
-const props = defineProps({
-    event: {
-        type: Object,
-        default: null,
-    },
-    calendar: {
-        type: Object,
-        default: null,
-    },
-});
+const props = defineProps<{ event: DisplayedEvent | null; calendar: CalendarSource | null }>();
 
-const emit = defineEmits(["close"]);
+const emit = defineEmits<{ close: [] }>();
 
-function formatEventDate(date, allDay = false) {
-    if (!date) return "N/A";
+function formatEventDate(date: Date | string, allDay: boolean): string {
     return new Date(date).toLocaleString("en-US", {
         weekday: "long",
         year: "numeric",
@@ -31,17 +22,17 @@ function formatEventDate(date, allDay = false) {
 }
 
 const formattedStartDate = computed(() => {
-    return props.event?.start ? formatEventDate(props.event.start, props.event?.allDay) : "";
+    return props.event?.start ? formatEventDate(props.event.start, props.event.allDay) : "";
 });
 
 const formattedEndDate = computed(() => {
-    return props.event?.end ? formatEventDate(props.event.end, props.event?.allDay) : "";
+    return props.event?.end ? formatEventDate(props.event.end, props.event.allDay) : "";
 });
 
 const duration = computed(() => {
-    if (!props.event?.start || !props.event?.end || props.event?.allDay) return null;
+    if (!props.event?.start || !props.event?.end || props.event.allDay) return null;
 
-    const durationMs = new Date(props.event.end) - new Date(props.event.start);
+    const durationMs = new Date(props.event.end).getTime() - new Date(props.event.start).getTime();
     const durationMinutes = durationMs / 1000 / 60;
 
     if (durationMinutes < 60) {

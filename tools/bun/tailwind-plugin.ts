@@ -17,7 +17,7 @@ async function compileStylesheet(): Promise<string> {
         onDependency: () => {},
     });
     const scanner = new Scanner({
-        sources: [{ base: clientDirectory, pattern: "**/*.{html,js,ts,vue}", negated: false }],
+        sources: [{ base: clientDirectory, pattern: "**/*.{html,ts,vue}", negated: false }],
     });
     return compiler.build(scanner.scan());
 }

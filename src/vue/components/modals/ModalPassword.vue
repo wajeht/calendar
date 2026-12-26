@@ -1,20 +1,21 @@
-<script setup>
+<script setup lang="ts">
 import { ref, reactive, nextTick, onMounted, useTemplateRef } from "vue";
 import Modal from "../../components/Modal.vue";
 import FormGroup from "../../components/FormGroup.vue";
 import Input from "../../components/Input.vue";
 import Button from "../../components/Button.vue";
 import { api } from "../../api.js";
-import { useToast } from "../../composables/useToast";
-import { useCap } from "../../composables/useCap.js";
+import { errorMessage, showFieldErrors } from "../../utils/errors.js";
+import { useToast } from "../../composables/useToast.js";
+import { useCap, type CapWidget } from "../../composables/useCap.js";
 
-const emit = defineEmits(["close", "authenticated"]);
+const emit = defineEmits<{ close: []; authenticated: [] }>();
 const toast = useToast();
 const isLoading = ref(false);
 
 const password = ref("");
 const passwordInput = useTemplateRef("passwordInput");
-const capWidget = useTemplateRef("capWidget");
+const capWidget = useTemplateRef<CapWidget>("capWidget");
 const cap = useCap(capWidget);
 
 const errors = reactive({
@@ -41,13 +42,7 @@ async function authenticate() {
             }, 100);
         } else {
             toast.error(result.message || "Invalid password");
-            if (result.errors) {
-                Object.keys(result.errors).forEach((field) => {
-                    if (errors.hasOwnProperty(field)) {
-                        errors[field] = result.errors[field];
-                    }
-                });
-            }
+            showFieldErrors(errors, result.errors);
             isLoading.value = false;
 
             password.value = "";
@@ -57,7 +52,7 @@ async function authenticate() {
             return;
         }
     } catch (error) {
-        toast.error("Authentication error: " + error.message);
+        toast.error("Authentication error: " + errorMessage(error));
         isLoading.value = false;
 
         password.value = "";

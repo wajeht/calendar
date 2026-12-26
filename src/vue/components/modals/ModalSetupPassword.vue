@@ -1,13 +1,14 @@
-<script setup>
+<script setup lang="ts">
 import { ref, reactive, nextTick, onMounted, useTemplateRef } from "vue";
 import Modal from "../../components/Modal.vue";
 import FormGroup from "../../components/FormGroup.vue";
 import Input from "../../components/Input.vue";
 import Button from "../../components/Button.vue";
 import { api } from "../../api.js";
-import { useToast } from "../../composables/useToast";
+import { errorMessage, showFieldErrors } from "../../utils/errors.js";
+import { useToast } from "../../composables/useToast.js";
 
-const emit = defineEmits(["close", "password-configured"]);
+const emit = defineEmits<{ close: []; "password-configured": [] }>();
 const toast = useToast();
 const isLoading = ref(false);
 
@@ -35,16 +36,10 @@ async function handleSetupPassword() {
             emit("password-configured");
         } else {
             toast.error(result.message || "Failed to configure password");
-            if (result.errors) {
-                Object.keys(result.errors).forEach((field) => {
-                    if (errors.hasOwnProperty(field)) {
-                        errors[field] = result.errors[field];
-                    }
-                });
-            }
+            showFieldErrors(errors, result.errors);
         }
     } catch (error) {
-        toast.error("Failed to configure password: " + error.message);
+        toast.error("Failed to configure password: " + errorMessage(error));
     } finally {
         isLoading.value = false;
     }

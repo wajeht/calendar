@@ -1,31 +1,18 @@
-<script setup>
+<script setup lang="ts">
 import { computed } from "vue";
 
 defineOptions({
     inheritAttrs: false,
 });
 
-const model = defineModel({
-    type: [Boolean, Number],
-    default: false,
+const model = defineModel<boolean>({ default: false });
+
+const props = withDefaults(defineProps<{ label?: string; disabled?: boolean; id?: string }>(), {
+    label: "",
+    id: "",
 });
 
-const props = defineProps({
-    label: {
-        type: String,
-        default: "",
-    },
-    disabled: {
-        type: Boolean,
-        default: false,
-    },
-    id: {
-        type: String,
-        default: "",
-    },
-});
-
-const generatedId = `checkbox-${Math.random().toString(36).substr(2, 9)}`;
+const generatedId = `checkbox-${Math.random().toString(36).slice(2, 11)}`;
 const checkboxId = computed(() => {
     return props.id || generatedId;
 });
