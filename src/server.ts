@@ -1,0 +1,77 @@
+import { createApp } from "./app.js";
+import { createContext, type AppContext } from "./context.js";
+import { errorMessage } from "./errors.js";
+
+export interface ServerInfo {
+    server: Bun.Server<undefined>;
+    context: AppContext;
+}
+
+export async function startServer(context: AppContext): Promise<ServerInfo> {
+    const { configuration, cron, logger } = context;
+    const server = Bun.serve({
+        fetch: createApp(context).fetch,
+        port: configuration.app.port,
+        // A refresh of all calendars can take longer than the default of 10 seconds.
+        idleTimeout: 120,
+    });
+    logger.info("server started", { url: server.url.href });
+
+    try {
+        await cron.start();
+    } catch (error) {
+        logger.error("failed to start cron service", { error: errorMessage(error) });
+    }
+    return { server, context };
+}
+
+/** Waits for open requests before it closes the database. */
+export async function stopServer({ server, context }: ServerInfo): Promise<void> {
+    context.cron.stop();
+    await server.stop();
+    context.database.close();
+}
+
+export async function runApplication(): Promise<void> {
+    process.title = "calendar";
+    const context = createContext();
+    const { configuration, logger } = context;
+    const info = await startServer(context);
+
+    let stopping = false;
+    async function stopApplication(signal: string): Promise<void> {
+        if (stopping) return;
+        stopping = true;
+        logger.info("shutdown initiated", { signal });
+        setTimeout(() => {
+            logger.error("shutdown timeout", { timeout_ms: configuration.timeouts.shutdown });
+            process.exit(1);
+        }, configuration.timeouts.shutdown).unref();
+
+        try {
+            await stopServer(info);
+            logger.info("shutdown complete");
+            process.exit(0);
+        } catch (error) {
+            logger.error("error during graceful shutdown", { error: errorMessage(error) });
+            process.exit(1);
+        }
+    }
+
+    for (const signal of ["SIGINT", "SIGTERM", "SIGQUIT"] as const) {
+        process.on(signal, () => void stopApplication(signal));
+    }
+    process.on("uncaughtException", (error) => {
+        logger.error("uncaught exception", { error: error.message, stack: error.stack });
+        process.exit(1);
+    });
+    process.on("unhandledRejection", (reason) => {
+        logger.error("unhandled rejection", {
+            error: errorMessage(reason),
+            stack: reason instanceof Error ? reason.stack : undefined,
+        });
+        process.exit(1);
+    });
+}
+
+if (import.meta.main) await runApplication();

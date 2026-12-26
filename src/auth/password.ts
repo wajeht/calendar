@@ -3,8 +3,11 @@ import type { AppEnvironment } from "../config.js";
 /** Bcrypt only uses the first 72 bytes of a password. */
 const maximumBytes = 72;
 
+export function isPasswordTooLong(password: string): boolean {
+    return Buffer.byteLength(password) > maximumBytes;
+}
+
 export interface Passwords {
-    isTooLong(password: string): boolean;
     hash(password: string): Promise<string>;
     verify(password: string, hash: string): Promise<boolean>;
 }
@@ -13,8 +16,6 @@ export function createPasswords(environment: AppEnvironment): Passwords {
     const cost = environment === "test" ? 4 : 12;
 
     return {
-        isTooLong: (password) => Buffer.byteLength(password) > maximumBytes,
-
         hash: (password) => Bun.password.hash(password, { algorithm: "bcrypt", cost }),
 
         async verify(password, hash) {

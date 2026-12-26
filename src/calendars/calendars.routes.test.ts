@@ -1,13 +1,9 @@
-import { describe, it, beforeAll, afterAll, afterEach, expect, vi } from "bun:test";
-import { createTestServer, setupAuthenticatedTestServer } from "../../utils/test-utils.js";
+import { describe, it, beforeAll, expect } from "bun:test";
 
-async function flushBackgroundFetch() {
-    await new Promise((resolve) => setImmediate(resolve));
-    await Promise.resolve();
-}
+import { flushBackgroundWork, mockFetch, setupTestServer } from "../test/test-server.js";
 
 describe("Calendar", () => {
-    const server = setupAuthenticatedTestServer();
+    const server = setupTestServer({ authenticated: true });
 
     describe("GET /api/calendars", () => {
         it("should get calendars list regardless of auth status", async () => {
@@ -101,10 +97,10 @@ describe("Calendar", () => {
     });
 
     describe("GET /api/calendars/:id", () => {
-        let calendarId;
+        let calendarId: number;
 
         beforeAll(async () => {
-            const calendar = await server.ctx.models.calendar.create({
+            const calendar = await server.context.calendarsRepository.create({
                 name: "Get Test Calendar",
                 url: "https://calendar.google.com/calendar/ical/get-test@gmail.com/public/basic.ics",
             });
@@ -139,10 +135,10 @@ describe("Calendar", () => {
     });
 
     describe("PUT /api/calendars/:id", () => {
-        let calendarId;
+        let calendarId: number;
 
         beforeAll(async () => {
-            const calendar = await server.ctx.models.calendar.create({
+            const calendar = await server.context.calendarsRepository.create({
                 name: "Update Test Calendar",
                 url: "https://calendar.google.com/calendar/ical/update-test@gmail.com/public/basic.ics",
             });
@@ -200,10 +196,10 @@ describe("Calendar", () => {
     });
 
     describe("DELETE /api/calendars/:id", () => {
-        let calendarId;
+        let calendarId: number;
 
         beforeAll(async () => {
-            const calendar = await server.ctx.models.calendar.create({
+            const calendar = await server.context.calendarsRepository.create({
                 name: "Delete Test Calendar",
                 url: "https://calendar.google.com/calendar/ical/delete-test@gmail.com/public/basic.ics",
             });
@@ -359,25 +355,7 @@ describe("Calendar", () => {
     });
 
     describe("Background Sync", () => {
-        let backgroundServer;
-
-        beforeAll(async () => {
-            backgroundServer = await createTestServer();
-            await backgroundServer.cleanDatabase();
-            await backgroundServer.login();
-        });
-
-        afterAll(async () => {
-            if (backgroundServer) {
-                await backgroundServer.stop();
-            }
-        });
-
-        afterEach(() => {
-            vi.restoreAllMocks();
-        });
-
-        it("should allow enabling background sync in the test server", async () => {
+        it("should download the events of a new calendar", async () => {
             const backgroundICalData = `BEGIN:VCALENDAR
 VERSION:2.0
 PRODID:-//Test//Test//EN
@@ -389,13 +367,9 @@ SUMMARY:Background Route Event
 END:VEVENT
 END:VCALENDAR`;
 
-            global.fetch = vi.fn().mockResolvedValue({
-                ok: true,
-                text: () => Promise.resolve(backgroundICalData),
-                headers: { get: () => "text/calendar" },
-            });
+            mockFetch(async () => new Response(backgroundICalData));
 
-            const response = await backgroundServer.post("/api/calendars", {
+            const response = await server.post("/api/calendars", {
                 name: "Background Sync Calendar",
                 url: "https://example.com/background-route.ics",
                 color: "#447dfc",
@@ -403,13 +377,13 @@ END:VCALENDAR`;
 
             expect(response.status).toBe(201);
 
-            await flushBackgroundFetch();
+            await flushBackgroundWork();
 
-            const calendar = await backgroundServer.ctx.models.calendar.getByUrl(
+            const calendar = await server.context.calendarsRepository.getByUrl(
                 "https://example.com/background-route.ics",
             );
-            expect(calendar.ical_data).toContain("Background Route Event");
-            expect(JSON.parse(calendar.events_processed)).toEqual([
+            expect(calendar?.ical_data).toContain("Background Route Event");
+            expect(JSON.parse(calendar?.events_processed ?? "null")).toEqual([
                 expect.objectContaining({
                     title: "Background Route Event",
                 }),

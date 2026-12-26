@@ -1,9 +1,14 @@
-import { setupTestServer, setupAuthenticatedTestServer } from "../../utils/test-utils.js";
 import { describe, it, beforeAll, beforeEach, afterEach, expect } from "bun:test";
+
+import { createTestServer, setupTestServer } from "../test/test-server.js";
+
+function findCookie(cookies: string[], name: string): string {
+    return cookies.find((cookie) => cookie.startsWith(`${name}=`)) ?? "";
+}
 
 describe("Auth", () => {
     const server = setupTestServer();
-    const authServer = setupAuthenticatedTestServer();
+    const authServer = setupTestServer({ authenticated: true });
 
     describe("POST /api/auth", () => {
         it("should login successfully with correct password", async () => {
@@ -15,7 +20,7 @@ describe("Auth", () => {
             expect(response.body.success).toBe(true);
             expect(response.body.message).toBe("Authentication successful");
 
-            const cookies = response.headers["set-cookie"];
+            const cookies = response.cookies;
             expect(cookies).toBeInstanceOf(Array);
             expect(cookies.length).toBeGreaterThan(0);
             expect(cookies.some((cookie) => cookie.includes("session_token"))).toBe(true);
@@ -228,13 +233,13 @@ describe("Auth", () => {
 
         describe("password configuration states", () => {
             it("should return false for isPasswordConfigured when no password is set", async () => {
-                const { createTestServer } = await import("../../utils/test-utils.js");
                 const freshServer = await createTestServer();
-                await freshServer.ctx.models.settings.set("app_password", null);
+                await freshServer.context.settings.set("app_password", null);
 
                 const response = await freshServer.get("/api/auth/me");
 
                 expect(response.status).toBe(200);
+                freshServer.context.database.close();
                 expect(response.body.data.isPasswordConfigured).toBe(false);
                 expect(response.body.data.isAuthenticated).toBe(false);
             });
@@ -274,9 +279,9 @@ describe("Auth", () => {
             it("should handle invalid session tokens gracefully", async () => {
                 await server.logout();
 
-                const response = await server
-                    .request("get", "/api/auth/me")
-                    .set("Cookie", "session_token=invalid-token-12345");
+                const response = await server.get("/api/auth/me", {
+                    cookie: "session_token=invalid-token-12345",
+                });
 
                 expect(response.status).toBe(200);
                 expect(response.body.success).toBe(true);
@@ -290,9 +295,9 @@ describe("Auth", () => {
                 const expiredTimestamp = Date.now() - 31 * 24 * 60 * 60 * 1000;
                 const expiredToken = `${expiredTimestamp}.expired123`;
 
-                const response = await server
-                    .request("get", "/api/auth/me")
-                    .set("Cookie", `session_token=${expiredToken}`);
+                const response = await server.get("/api/auth/me", {
+                    cookie: `session_token=${expiredToken}`,
+                });
 
                 expect(response.status).toBe(200);
                 expect(response.body.success).toBe(true);
@@ -302,9 +307,9 @@ describe("Auth", () => {
             it("should handle malformed session tokens gracefully", async () => {
                 await server.logout();
 
-                const response = await server
-                    .request("get", "/api/auth/me")
-                    .set("Cookie", "session_token=malformed");
+                const response = await server.get("/api/auth/me", {
+                    cookie: "session_token=malformed",
+                });
 
                 expect(response.status).toBe(200);
                 expect(response.body.success).toBe(true);
@@ -324,7 +329,7 @@ describe("Auth", () => {
 
                 expect(publicCalendars.length).toBeLessThanOrEqual(authCalendars.length);
 
-                publicCalendars.forEach((calendar) => {
+                publicCalendars.forEach((calendar: { visible_to_public: number }) => {
                     expect(calendar.visible_to_public).toBe(1); // Database stores as 1 for true
                 });
 
@@ -351,7 +356,7 @@ describe("Auth", () => {
             expect(response.body.success).toBe(true);
             expect(response.body.message).toBe("Logged out successfully");
 
-            const cookies = response.headers["set-cookie"];
+            const cookies = response.cookies;
             expect(cookies).toBeInstanceOf(Array);
             expect(cookies.length).toBeGreaterThan(0);
             expect(cookies.some((cookie) => cookie.includes("session_token=;"))).toBe(true);
@@ -376,12 +381,10 @@ describe("Auth", () => {
     });
 
     describe("POST /api/auth/password", () => {
-        let testServer;
+        const testServer = setupTestServer();
 
         beforeAll(async () => {
-            const { createTestServer } = await import("../../utils/test-utils.js");
-            testServer = await createTestServer();
-            await testServer.ctx.models.settings.set("app_password", null);
+            await testServer.context.settings.set("app_password", null);
         });
 
         it("should setup initial password successfully", async () => {
@@ -412,7 +415,7 @@ describe("Auth", () => {
         });
 
         it("should reject missing password", async () => {
-            await testServer.ctx.models.settings.set("app_password", null);
+            await testServer.context.settings.set("app_password", null);
 
             const passwordData = {
                 confirmPassword: "test-password",
@@ -570,9 +573,9 @@ describe("Auth", () => {
     describe("session management", () => {
         const DAY = 24 * 60 * 60 * 1000;
 
-        function createSignedSession(createdAt, activeAt) {
-            const token = server.ctx.sessions.create(createdAt);
-            const activity = server.ctx.sessions.createActivity(token, activeAt);
+        function createSignedSession(createdAt: number, activeAt?: number) {
+            const token = server.context.sessions.create(createdAt);
+            const activity = server.context.sessions.createActivity(token, activeAt);
             return { token, activity };
         }
 
@@ -585,7 +588,7 @@ describe("Auth", () => {
                 const response = await server.post("/api/auth", { password: "test-password" });
 
                 expect(response.status).toBe(200);
-                const cookies = response.headers["set-cookie"];
+                const cookies = response.cookies;
                 expect(cookies.some((c) => c.includes("session_token"))).toBe(true);
                 expect(cookies.some((c) => c.includes("session_activity"))).toBe(true);
             });
@@ -593,19 +596,19 @@ describe("Auth", () => {
             it("should set httpOnly flag on cookies", async () => {
                 const response = await server.post("/api/auth", { password: "test-password" });
 
-                const cookies = response.headers["set-cookie"];
-                expect(cookies.find((c) => c.includes("session_token"))).toContain("HttpOnly");
-                expect(cookies.find((c) => c.includes("session_activity"))).toContain("HttpOnly");
+                const cookies = response.cookies;
+                expect(findCookie(cookies, "session_token")).toContain("HttpOnly");
+                expect(findCookie(cookies, "session_activity")).toContain("HttpOnly");
             });
 
             it("should set sameSite=strict on cookies", async () => {
                 const response = await server.post("/api/auth", { password: "test-password" });
 
-                const cookies = response.headers["set-cookie"];
-                expect(cookies.find((c) => c.includes("session_token")).toLowerCase()).toContain(
+                const cookies = response.cookies;
+                expect(findCookie(cookies, "session_token").toLowerCase()).toContain(
                     "samesite=strict",
                 );
-                expect(cookies.find((c) => c.includes("session_activity")).toLowerCase()).toContain(
+                expect(findCookie(cookies, "session_activity").toLowerCase()).toContain(
                     "samesite=strict",
                 );
             });
@@ -615,9 +618,9 @@ describe("Auth", () => {
                 const response = await server.post("/api/auth", { password: "test-password" });
                 const after = Date.now();
 
-                const cookies = response.headers["set-cookie"];
-                const match = cookies.find((c) => c.includes("session_activity")).match(/=(\d+)/);
-                const timestamp = parseInt(match[1]);
+                const cookies = response.cookies;
+                const match = findCookie(cookies, "session_activity").match(/=(\d+)/)?.[1];
+                const timestamp = parseInt(match ?? "");
 
                 expect(timestamp).toBeGreaterThanOrEqual(before);
                 expect(timestamp).toBeLessThanOrEqual(after);
@@ -630,11 +633,11 @@ describe("Auth", () => {
                 const response = await server.post("/api/auth/logout");
 
                 expect(response.status).toBe(200);
-                const cookies = response.headers["set-cookie"];
-                const sessionCookie = cookies.find((c) => c.includes("session_token"));
-                const activityCookie = cookies.find((c) => c.includes("session_activity"));
+                const cookies = response.cookies;
+                const sessionCookie = findCookie(cookies, "session_token");
+                const activityCookie = findCookie(cookies, "session_activity");
 
-                const isCleared = (cookie) =>
+                const isCleared = (cookie: string) =>
                     cookie.includes("Expires=Thu, 01 Jan 1970") ||
                     cookie.toLowerCase().includes("max-age=0");
 
@@ -647,9 +650,9 @@ describe("Auth", () => {
             it("should reject tokens older than 30 days", async () => {
                 const { token, activity } = createSignedSession(Date.now() - 31 * DAY, Date.now());
 
-                const response = await server
-                    .request("get", "/api/auth/me")
-                    .set("Cookie", `session_token=${token}; session_activity=${activity}`);
+                const response = await server.get("/api/auth/me", {
+                    cookie: `session_token=${token}; session_activity=${activity}`,
+                });
 
                 expect(response.body.data.isAuthenticated).toBe(false);
             });
@@ -657,9 +660,9 @@ describe("Auth", () => {
             it("should accept tokens within 30 days", async () => {
                 const { token, activity } = createSignedSession(Date.now() - 29 * DAY, Date.now());
 
-                const response = await server
-                    .request("get", "/api/auth/me")
-                    .set("Cookie", `session_token=${token}; session_activity=${activity}`);
+                const response = await server.get("/api/auth/me", {
+                    cookie: `session_token=${token}; session_activity=${activity}`,
+                });
 
                 expect(response.body.data.isAuthenticated).toBe(true);
             });
@@ -670,9 +673,9 @@ describe("Auth", () => {
                     Date.now(),
                 );
 
-                const response = await server
-                    .request("get", "/api/auth/me")
-                    .set("Cookie", `session_token=${token}; session_activity=${activity}`);
+                const response = await server.get("/api/auth/me", {
+                    cookie: `session_token=${token}; session_activity=${activity}`,
+                });
 
                 expect(response.body.data.isAuthenticated).toBe(false);
             });
@@ -685,9 +688,9 @@ describe("Auth", () => {
                     Date.now() - 8 * DAY,
                 );
 
-                const response = await server
-                    .request("get", "/api/auth/me")
-                    .set("Cookie", `session_token=${token}; session_activity=${activity}`);
+                const response = await server.get("/api/auth/me", {
+                    cookie: `session_token=${token}; session_activity=${activity}`,
+                });
 
                 expect(response.body.data.isAuthenticated).toBe(false);
             });
@@ -698,9 +701,9 @@ describe("Auth", () => {
                     Date.now() - 6 * DAY,
                 );
 
-                const response = await server
-                    .request("get", "/api/auth/me")
-                    .set("Cookie", `session_token=${token}; session_activity=${activity}`);
+                const response = await server.get("/api/auth/me", {
+                    cookie: `session_token=${token}; session_activity=${activity}`,
+                });
 
                 expect(response.body.data.isAuthenticated).toBe(true);
             });
@@ -711,9 +714,9 @@ describe("Auth", () => {
                     Date.now() - 7 * DAY + 1000,
                 );
 
-                const response = await server
-                    .request("get", "/api/auth/me")
-                    .set("Cookie", `session_token=${token}; session_activity=${activity}`);
+                const response = await server.get("/api/auth/me", {
+                    cookie: `session_token=${token}; session_activity=${activity}`,
+                });
 
                 expect(response.body.data.isAuthenticated).toBe(true);
             });
@@ -726,7 +729,7 @@ describe("Auth", () => {
                 const response = await server.get("/api/settings/cron");
 
                 expect(response.status).toBe(200);
-                const cookies = response.headers["set-cookie"];
+                const cookies = response.cookies;
                 expect(cookies.some((c) => c.includes("session_token"))).toBe(true);
                 expect(cookies.some((c) => c.includes("session_activity"))).toBe(true);
             });
@@ -738,9 +741,9 @@ describe("Auth", () => {
                 const response = await server.get("/api/settings/cron");
                 const after = Date.now();
 
-                const cookies = response.headers["set-cookie"];
-                const match = cookies.find((c) => c.includes("session_activity")).match(/=(\d+)/);
-                const timestamp = parseInt(match[1]);
+                const cookies = response.cookies;
+                const match = findCookie(cookies, "session_activity").match(/=(\d+)/)?.[1];
+                const timestamp = parseInt(match ?? "");
 
                 expect(timestamp).toBeGreaterThanOrEqual(before);
                 expect(timestamp).toBeLessThanOrEqual(after);
@@ -751,9 +754,9 @@ describe("Auth", () => {
             it("should reject when absolute exceeded even with recent activity", async () => {
                 const { token, activity } = createSignedSession(Date.now() - 31 * DAY, Date.now());
 
-                const response = await server
-                    .request("get", "/api/auth/me")
-                    .set("Cookie", `session_token=${token}; session_activity=${activity}`);
+                const response = await server.get("/api/auth/me", {
+                    cookie: `session_token=${token}; session_activity=${activity}`,
+                });
 
                 expect(response.body.data.isAuthenticated).toBe(false);
             });
@@ -764,9 +767,9 @@ describe("Auth", () => {
                     Date.now() - 8 * DAY,
                 );
 
-                const response = await server
-                    .request("get", "/api/auth/me")
-                    .set("Cookie", `session_token=${token}; session_activity=${activity}`);
+                const response = await server.get("/api/auth/me", {
+                    cookie: `session_token=${token}; session_activity=${activity}`,
+                });
 
                 expect(response.body.data.isAuthenticated).toBe(false);
             });
@@ -777,9 +780,9 @@ describe("Auth", () => {
                     Date.now() - 3 * DAY,
                 );
 
-                const response = await server
-                    .request("get", "/api/auth/me")
-                    .set("Cookie", `session_token=${token}; session_activity=${activity}`);
+                const response = await server.get("/api/auth/me", {
+                    cookie: `session_token=${token}; session_activity=${activity}`,
+                });
 
                 expect(response.body.data.isAuthenticated).toBe(true);
             });
@@ -789,9 +792,9 @@ describe("Auth", () => {
             it("should reject a forged session token", async () => {
                 const token = `${Date.now()}.randomtoken123`;
 
-                const response = await server
-                    .request("get", "/api/auth/me")
-                    .set("Cookie", `session_token=${token}; session_activity=${Date.now()}`);
+                const response = await server.get("/api/auth/me", {
+                    cookie: `session_token=${token}; session_activity=${Date.now()}`,
+                });
 
                 expect(response.body.data.isAuthenticated).toBe(false);
             });
@@ -799,9 +802,9 @@ describe("Auth", () => {
             it("should reject when session_activity cookie is missing", async () => {
                 const { token } = createSignedSession(Date.now() - DAY, Date.now());
 
-                const response = await server
-                    .request("get", "/api/auth/me")
-                    .set("Cookie", `session_token=${token}`);
+                const response = await server.get("/api/auth/me", {
+                    cookie: `session_token=${token}`,
+                });
 
                 expect(response.body.data.isAuthenticated).toBe(false);
             });
@@ -809,9 +812,9 @@ describe("Auth", () => {
             it("should reject when session_activity is invalid", async () => {
                 const { token } = createSignedSession(Date.now() - DAY, Date.now());
 
-                const response = await server
-                    .request("get", "/api/auth/me")
-                    .set("Cookie", `session_token=${token}; session_activity=invalid`);
+                const response = await server.get("/api/auth/me", {
+                    cookie: `session_token=${token}; session_activity=invalid`,
+                });
 
                 expect(response.body.data.isAuthenticated).toBe(false);
             });

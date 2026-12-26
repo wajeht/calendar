@@ -1,6 +1,15 @@
 import { describe, it, expect, beforeEach, vi, afterEach, beforeAll, afterAll } from "bun:test";
-import { createTestServer } from "../utils/test-utils.js";
-import { createCalendarsService } from "./calendars.service.js";
+
+import {
+    createTestServer,
+    flushBackgroundWork,
+    mockFetch,
+    type TestServer,
+} from "../test/test-server.js";
+import type { Calendar } from "../db/schema.js";
+import type { EventView } from "./event-views.js";
+import type { CalendarEvent } from "./ical.js";
+import { createCalendarsService, type CalendarsService } from "./calendars.service.js";
 
 const sampleICalData = `BEGIN:VCALENDAR
 VERSION:2.0
@@ -41,33 +50,36 @@ const sampleCalendar = {
     show_details_to_public: true,
 };
 
-async function flushBackgroundFetch() {
-    await new Promise((resolve) => setImmediate(resolve));
-    await Promise.resolve();
+function parseEvents(events: string | null): CalendarEvent[] {
+    return JSON.parse(events ?? "null");
 }
 
-function createDeferred() {
-    let resolve;
-    let reject;
-    const promise = new Promise((res, rej) => {
-        resolve = res;
-        reject = rej;
-    });
-
-    return { promise, resolve, reject };
+function parseViews(events: string | null): EventView[] {
+    return JSON.parse(events ?? "null");
 }
 
 describe("Calendar Service", () => {
-    let testServer;
-    let calendarService;
+    let testServer: TestServer;
+    let calendarService: CalendarsService;
+    let fetchMock: ReturnType<typeof mockFetch>;
 
-    function buildCalendarService(overrides = {}) {
+    function buildCalendarService(overrides: { now?: () => Date } = {}) {
         return createCalendarsService({
-            repository: testServer.ctx.models.calendar,
-            logger: testServer.ctx.logger,
+            repository: testServer.context.calendarsRepository,
+            logger: testServer.context.logger,
             timeouts: { calendarFetch: 30_000 },
             ...overrides,
         });
+    }
+
+    async function getCalendar(idOrUrl: number | string): Promise<Calendar> {
+        const repository = testServer.context.calendarsRepository;
+        const calendar =
+            typeof idOrUrl === "number"
+                ? await repository.getById(idOrUrl)
+                : await repository.getByUrl(idOrUrl);
+        if (!calendar) throw new Error(`Missing calendar ${idOrUrl}`);
+        return calendar;
     }
 
     beforeAll(async () => {
@@ -76,15 +88,11 @@ describe("Calendar Service", () => {
         calendarService = buildCalendarService();
     });
 
-    afterAll(async () => {
-        if (testServer) {
-            await testServer.stop();
-        }
-    });
+    afterAll(() => testServer.context.database.close());
 
     beforeEach(async () => {
         await testServer.cleanDatabase();
-        global.fetch = vi.fn();
+        fetchMock = mockFetch(async () => new Response());
     });
 
     afterEach(() => {
@@ -96,15 +104,9 @@ describe("Calendar Service", () => {
             const webcalUrl = "webcal://example.com/calendar.ics";
             const httpsUrl = "https://example.com/calendar.ics";
 
-            global.fetch.mockResolvedValue({
-                ok: true,
-                text: () => Promise.resolve(sampleICalData),
-                headers: {
-                    get: () => "text/calendar",
-                },
-            });
+            fetchMock.mockImplementation(async () => new Response(sampleICalData));
 
-            const calendar = await testServer.ctx.models.calendar.create({
+            const calendar = await testServer.context.calendarsRepository.create({
                 name: sampleCalendar.name,
                 url: sampleCalendar.url,
                 color: sampleCalendar.color,
@@ -114,7 +116,7 @@ describe("Calendar Service", () => {
 
             await calendarService.refresh(calendar.id, webcalUrl);
 
-            expect(global.fetch).toHaveBeenCalledWith(httpsUrl, {
+            expect(fetchMock).toHaveBeenCalledWith(httpsUrl, {
                 headers: {
                     "User-Agent": "Calendar-App/1.0",
                     Accept: "text/calendar, application/calendar, text/plain",
@@ -126,13 +128,9 @@ describe("Calendar Service", () => {
 
     describe("refresh", () => {
         it("should successfully fetch and process calendar", async () => {
-            global.fetch.mockResolvedValue({
-                ok: true,
-                text: () => Promise.resolve(sampleICalData),
-                headers: { get: () => "text/calendar" },
-            });
+            fetchMock.mockImplementation(async () => new Response(sampleICalData));
 
-            const calendar = await testServer.ctx.models.calendar.create(sampleCalendar);
+            const calendar = await testServer.context.calendarsRepository.create(sampleCalendar);
 
             const result = await calendarService.refresh(calendar.id, sampleCalendar.url);
 
@@ -140,18 +138,18 @@ describe("Calendar Service", () => {
             expect(result).toHaveProperty("events");
             expect(result).toHaveProperty("publicEvents");
             expect(result).toHaveProperty("authenticatedEvents");
-            const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
+            const updatedCalendar = await getCalendar(calendar.id);
             expect(updatedCalendar.ical_data).toBe(sampleICalData);
-            expect(JSON.parse(updatedCalendar.events_processed)).toHaveLength(4);
+            expect(parseEvents(updatedCalendar.events_processed)).toHaveLength(4);
         });
 
         it("should handle fetch timeout", async () => {
             const timeoutError = new Error("The operation was aborted due to timeout");
             timeoutError.name = "TimeoutError";
 
-            global.fetch.mockRejectedValue(timeoutError);
+            fetchMock.mockRejectedValue(timeoutError);
 
-            const calendar = await testServer.ctx.models.calendar.create(sampleCalendar);
+            const calendar = await testServer.context.calendarsRepository.create(sampleCalendar);
 
             await expect(calendarService.refresh(calendar.id, sampleCalendar.url)).rejects.toThrow(
                 "Request timeout after 30000ms",
@@ -160,9 +158,9 @@ describe("Calendar Service", () => {
 
         it("should handle fetch failure", async () => {
             const fetchError = new Error("Network error");
-            global.fetch.mockRejectedValue(fetchError);
+            fetchMock.mockRejectedValue(fetchError);
 
-            const calendar = await testServer.ctx.models.calendar.create(sampleCalendar);
+            const calendar = await testServer.context.calendarsRepository.create(sampleCalendar);
 
             await expect(calendarService.refresh(calendar.id, sampleCalendar.url)).rejects.toThrow(
                 "Failed to fetch iCal data",
@@ -170,13 +168,11 @@ describe("Calendar Service", () => {
         });
 
         it("should handle HTTP error responses", async () => {
-            global.fetch.mockResolvedValue({
-                ok: false,
-                status: 404,
-                statusText: "Not Found",
-            });
+            fetchMock.mockImplementation(
+                async () => new Response(null, { status: 404, statusText: "Not Found" }),
+            );
 
-            const calendar = await testServer.ctx.models.calendar.create(sampleCalendar);
+            const calendar = await testServer.context.calendarsRepository.create(sampleCalendar);
 
             await expect(calendarService.refresh(calendar.id, sampleCalendar.url)).rejects.toThrow(
                 "HTTP 404: Not Found",
@@ -184,11 +180,7 @@ describe("Calendar Service", () => {
         });
 
         it("should handle calendar not found", async () => {
-            global.fetch.mockResolvedValue({
-                ok: true,
-                text: () => Promise.resolve(sampleICalData),
-                headers: { get: () => "text/calendar" },
-            });
+            fetchMock.mockImplementation(async () => new Response(sampleICalData));
 
             const nonExistentId = 99999;
 
@@ -198,36 +190,29 @@ describe("Calendar Service", () => {
         });
 
         it("should preserve existing events on fetch error", async () => {
-            global.fetch.mockResolvedValueOnce({
-                ok: true,
-                text: () => Promise.resolve(sampleICalData),
-            });
+            fetchMock.mockImplementationOnce(async () => new Response(sampleICalData));
 
-            const calendar = await testServer.ctx.models.calendar.create(sampleCalendar);
+            const calendar = await testServer.context.calendarsRepository.create(sampleCalendar);
             await calendarService.refresh(calendar.id, sampleCalendar.url);
 
-            const calendarWithEvents = await testServer.ctx.models.calendar.getById(calendar.id);
-            const originalEvents = JSON.parse(calendarWithEvents.events_processed);
+            const calendarWithEvents = await getCalendar(calendar.id);
+            const originalEvents = parseEvents(calendarWithEvents.events_processed);
             expect(originalEvents.length).toBeGreaterThan(0);
 
-            global.fetch.mockRejectedValueOnce(new Error("Network error"));
+            fetchMock.mockRejectedValueOnce(new Error("Network error"));
 
             try {
                 await calendarService.refresh(calendar.id, sampleCalendar.url);
             } catch {}
 
-            const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
-            expect(JSON.parse(updatedCalendar.events_processed)).toEqual(originalEvents);
+            const updatedCalendar = await getCalendar(calendar.id);
+            expect(parseEvents(updatedCalendar.events_processed)).toEqual(originalEvents);
         });
 
         it("should process public vs authenticated events correctly", async () => {
-            global.fetch.mockResolvedValue({
-                ok: true,
-                text: () => Promise.resolve(sampleICalData),
-                headers: { get: () => "text/calendar" },
-            });
+            fetchMock.mockImplementation(async () => new Response(sampleICalData));
 
-            const publicCalendar = await testServer.ctx.models.calendar.create({
+            const publicCalendar = await testServer.context.calendarsRepository.create({
                 ...sampleCalendar,
                 visible_to_public: true,
                 show_details_to_public: true,
@@ -235,31 +220,27 @@ describe("Calendar Service", () => {
 
             await calendarService.refresh(publicCalendar.id, sampleCalendar.url);
 
-            const updatedCalendar = await testServer.ctx.models.calendar.getById(publicCalendar.id);
-            const publicEvents = JSON.parse(updatedCalendar.events_public);
-            const authenticatedEvents = JSON.parse(updatedCalendar.events_private);
+            const updatedCalendar = await getCalendar(publicCalendar.id);
+            const publicEvents = parseViews(updatedCalendar.events_public);
+            const authenticatedEvents = parseViews(updatedCalendar.events_private);
 
             expect(publicEvents).toHaveLength(4);
             expect(authenticatedEvents).toHaveLength(4);
 
             expect(publicEvents[0]).toHaveProperty("title", "Test Event 1");
-            expect(publicEvents[0].extendedProps).toHaveProperty("description", "");
-            expect(publicEvents[0].extendedProps).toHaveProperty("location", "");
+            expect(publicEvents[0]?.extendedProps).toHaveProperty("description", "");
+            expect(publicEvents[0]?.extendedProps).toHaveProperty("location", "");
             expect(authenticatedEvents[0]).toHaveProperty("title", "Test Event 1");
-            expect(authenticatedEvents[0].extendedProps).toHaveProperty(
+            expect(authenticatedEvents[0]?.extendedProps).toHaveProperty(
                 "description",
                 "This is a test event",
             );
         });
 
         it("should hide details for public when show_details_to_public is false", async () => {
-            global.fetch.mockResolvedValue({
-                ok: true,
-                text: () => Promise.resolve(sampleICalData),
-                headers: { get: () => "text/calendar" },
-            });
+            fetchMock.mockImplementation(async () => new Response(sampleICalData));
 
-            const privateDetailCalendar = await testServer.ctx.models.calendar.create({
+            const privateDetailCalendar = await testServer.context.calendarsRepository.create({
                 ...sampleCalendar,
                 visible_to_public: true,
                 show_details_to_public: false,
@@ -267,38 +248,32 @@ describe("Calendar Service", () => {
 
             await calendarService.refresh(privateDetailCalendar.id, sampleCalendar.url);
 
-            const updatedCalendar = await testServer.ctx.models.calendar.getById(
-                privateDetailCalendar.id,
-            );
-            const publicEvents = JSON.parse(updatedCalendar.events_public);
-            const authenticatedEvents = JSON.parse(updatedCalendar.events_private);
+            const updatedCalendar = await getCalendar(privateDetailCalendar.id);
+            const publicEvents = parseViews(updatedCalendar.events_public);
+            const authenticatedEvents = parseViews(updatedCalendar.events_private);
 
             expect(publicEvents).toHaveLength(4);
             expect(authenticatedEvents).toHaveLength(4);
 
             expect(publicEvents[0]).toHaveProperty("title", "Private");
-            expect(publicEvents[0].extendedProps).toHaveProperty("description", "");
-            expect(publicEvents[0].extendedProps).toHaveProperty("location", "");
+            expect(publicEvents[0]?.extendedProps).toHaveProperty("description", "");
+            expect(publicEvents[0]?.extendedProps).toHaveProperty("location", "");
 
             expect(authenticatedEvents[0]).toHaveProperty("title", "Test Event 1");
-            expect(authenticatedEvents[0].extendedProps).toHaveProperty(
+            expect(authenticatedEvents[0]?.extendedProps).toHaveProperty(
                 "description",
                 "This is a test event",
             );
-            expect(authenticatedEvents[0].extendedProps).toHaveProperty(
+            expect(authenticatedEvents[0]?.extendedProps).toHaveProperty(
                 "location",
                 "Test Location",
             );
         });
 
         it("should return no public events when visible_to_public is false", async () => {
-            global.fetch.mockResolvedValue({
-                ok: true,
-                text: () => Promise.resolve(sampleICalData),
-                headers: { get: () => "text/calendar" },
-            });
+            fetchMock.mockImplementation(async () => new Response(sampleICalData));
 
-            const privateCalendar = await testServer.ctx.models.calendar.create({
+            const privateCalendar = await testServer.context.calendarsRepository.create({
                 ...sampleCalendar,
                 visible_to_public: false,
                 show_details_to_public: true,
@@ -306,29 +281,23 @@ describe("Calendar Service", () => {
 
             await calendarService.refresh(privateCalendar.id, sampleCalendar.url);
 
-            const updatedCalendar = await testServer.ctx.models.calendar.getById(
-                privateCalendar.id,
-            );
-            const publicEvents = JSON.parse(updatedCalendar.events_public);
-            const authenticatedEvents = JSON.parse(updatedCalendar.events_private);
+            const updatedCalendar = await getCalendar(privateCalendar.id);
+            const publicEvents = parseViews(updatedCalendar.events_public);
+            const authenticatedEvents = parseViews(updatedCalendar.events_private);
 
             expect(publicEvents).toHaveLength(0);
             expect(authenticatedEvents).toHaveLength(4);
         });
 
         it("should parse recurring events correctly", async () => {
-            global.fetch.mockResolvedValue({
-                ok: true,
-                text: () => Promise.resolve(sampleICalData),
-                headers: { get: () => "text/calendar" },
-            });
+            fetchMock.mockImplementation(async () => new Response(sampleICalData));
 
-            const calendar = await testServer.ctx.models.calendar.create(sampleCalendar);
+            const calendar = await testServer.context.calendarsRepository.create(sampleCalendar);
 
             await calendarService.refresh(calendar.id, sampleCalendar.url);
 
-            const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
-            const events = JSON.parse(updatedCalendar.events_processed);
+            const updatedCalendar = await getCalendar(calendar.id);
+            const events = parseEvents(updatedCalendar.events_processed);
 
             const recurringEvents = events.filter((event) => event.uid.includes("recurring-event"));
             expect(recurringEvents).toHaveLength(3);
@@ -353,55 +322,50 @@ SUMMARY:Old Daily Event
 END:VEVENT
 END:VCALENDAR`;
 
-            global.fetch.mockResolvedValue({
-                ok: true,
-                text: () => Promise.resolve(oldRecurringICalData),
-                headers: { get: () => "text/calendar" },
-            });
-            const calendar = await testServer.ctx.models.calendar.create(sampleCalendar);
+            fetchMock.mockImplementation(async () => new Response(oldRecurringICalData));
+            const calendar = await testServer.context.calendarsRepository.create(sampleCalendar);
 
             await service.refresh(calendar.id, sampleCalendar.url);
 
-            const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
-            const events = JSON.parse(updatedCalendar.events_processed);
+            const updatedCalendar = await getCalendar(calendar.id);
+            const events = parseEvents(updatedCalendar.events_processed);
 
             expect(events).toHaveLength(365);
             expect(events.some((event) => event.start === "2026-08-04T12:00:00.000Z")).toBe(true);
             expect(events.some((event) => event.start.startsWith("2020-"))).toBe(false);
-            expect(events.at(-1).start).toBe("2027-04-25T12:00:00.000Z");
+            expect(events.at(-1)?.start).toBe("2027-04-25T12:00:00.000Z");
         });
 
         it("should handle events with attendees and organizer", async () => {
-            global.fetch.mockResolvedValue({
-                ok: true,
-                text: () => Promise.resolve(sampleICalData),
-                headers: { get: () => "text/calendar" },
-            });
+            fetchMock.mockImplementation(async () => new Response(sampleICalData));
 
-            const calendar = await testServer.ctx.models.calendar.create(sampleCalendar);
+            const calendar = await testServer.context.calendarsRepository.create(sampleCalendar);
 
             await calendarService.refresh(calendar.id, sampleCalendar.url);
 
-            const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
-            const authenticatedEvents = JSON.parse(updatedCalendar.events_private);
+            const updatedCalendar = await getCalendar(calendar.id);
+            const authenticatedEvents = parseViews(updatedCalendar.events_private);
 
             const eventWithDetails = authenticatedEvents.find(
                 (event) => event.title === "Test Event 1",
             );
-            expect(eventWithDetails.extendedProps).toHaveProperty(
+            expect(eventWithDetails?.extendedProps).toHaveProperty(
                 "organizerName",
                 "Test Organizer",
             );
-            expect(eventWithDetails.extendedProps).toHaveProperty(
+            expect(eventWithDetails?.extendedProps).toHaveProperty(
                 "organizerEmail",
                 "organizer@example.com",
             );
-            expect(eventWithDetails.extendedProps).toHaveProperty("attendeeNames", "Test Attendee");
-            expect(eventWithDetails.extendedProps).toHaveProperty(
+            expect(eventWithDetails?.extendedProps).toHaveProperty(
+                "attendeeNames",
+                "Test Attendee",
+            );
+            expect(eventWithDetails?.extendedProps).toHaveProperty(
                 "attendeeEmails",
                 "attendee@example.com",
             );
-            expect(eventWithDetails.extendedProps).toHaveProperty("attendeeCount", "1");
+            expect(eventWithDetails?.extendedProps).toHaveProperty("attendeeCount", "1");
         });
 
         it("should handle malformed iCal data gracefully", async () => {
@@ -415,13 +379,9 @@ SUMMARY:Malformed Event
 END:VEVENT
 END:VCALENDAR`;
 
-            global.fetch.mockResolvedValue({
-                ok: true,
-                text: () => Promise.resolve(malformedICalData),
-                headers: { get: () => "text/calendar" },
-            });
+            fetchMock.mockImplementation(async () => new Response(malformedICalData));
 
-            const calendar = await testServer.ctx.models.calendar.create(sampleCalendar);
+            const calendar = await testServer.context.calendarsRepository.create(sampleCalendar);
 
             const result = await calendarService.refresh(calendar.id, sampleCalendar.url);
 
@@ -429,21 +389,17 @@ END:VCALENDAR`;
             expect(result.publicEvents).toHaveLength(0);
             expect(result.authenticatedEvents).toHaveLength(0);
 
-            const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
-            const events = JSON.parse(updatedCalendar.events_processed);
+            const updatedCalendar = await getCalendar(calendar.id);
+            const events = parseEvents(updatedCalendar.events_processed);
             expect(events).toHaveLength(0);
         });
 
         it("should throw error for completely invalid iCal data", async () => {
             const invalidICalData = `This is not valid iCal data at all`;
 
-            global.fetch.mockResolvedValue({
-                ok: true,
-                text: () => Promise.resolve(invalidICalData),
-                headers: { get: () => "text/calendar" },
-            });
+            fetchMock.mockImplementation(async () => new Response(invalidICalData));
 
-            const calendar = await testServer.ctx.models.calendar.create(sampleCalendar);
+            const calendar = await testServer.context.calendarsRepository.create(sampleCalendar);
 
             await expect(calendarService.refresh(calendar.id, sampleCalendar.url)).rejects.toThrow(
                 "Failed to parse iCal data",
@@ -462,18 +418,14 @@ SUMMARY:All Day Event
 END:VEVENT
 END:VCALENDAR`;
 
-            global.fetch.mockResolvedValue({
-                ok: true,
-                text: () => Promise.resolve(allDayICalData),
-                headers: { get: () => "text/calendar" },
-            });
+            fetchMock.mockImplementation(async () => new Response(allDayICalData));
 
-            const calendar = await testServer.ctx.models.calendar.create(sampleCalendar);
+            const calendar = await testServer.context.calendarsRepository.create(sampleCalendar);
 
             await calendarService.refresh(calendar.id, sampleCalendar.url);
 
-            const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
-            const events = JSON.parse(updatedCalendar.events_processed);
+            const updatedCalendar = await getCalendar(calendar.id);
+            const events = parseEvents(updatedCalendar.events_processed);
 
             expect(events).toHaveLength(1);
             expect(events[0]).toHaveProperty("allDay", true);
@@ -484,16 +436,10 @@ END:VCALENDAR`;
 
     describe("refreshAll", () => {
         it("should refetch all calendars and return results", async () => {
-            const getSummaries = vi.spyOn(testServer.ctx.models.calendar, "getSummaries");
-            global.fetch.mockImplementation(() =>
-                Promise.resolve({
-                    ok: true,
-                    text: () => Promise.resolve(sampleICalData),
-                    headers: { get: () => "text/calendar" },
-                }),
-            );
+            const getSummaries = vi.spyOn(testServer.context.calendarsRepository, "getSummaries");
+            fetchMock.mockImplementation(() => Promise.resolve(new Response(sampleICalData)));
 
-            await testServer.ctx.models.calendar.create({
+            await testServer.context.calendarsRepository.create({
                 name: "Cal 1",
                 url: "https://example.com/cal1.ics",
                 color: "#447dfc",
@@ -501,7 +447,7 @@ END:VCALENDAR`;
                 show_details_to_public: true,
             });
 
-            await testServer.ctx.models.calendar.create({
+            await testServer.context.calendarsRepository.create({
                 name: "Cal 2",
                 url: "https://example.com/cal2.ics",
                 color: "#ff0000",
@@ -520,20 +466,16 @@ END:VCALENDAR`;
 
         it("should handle mixed success and failure", async () => {
             let callCount = 0;
-            global.fetch.mockImplementation(() => {
+            fetchMock.mockImplementation(() => {
                 callCount++;
                 if (callCount === 1) {
-                    return Promise.resolve({
-                        ok: true,
-                        text: () => Promise.resolve(sampleICalData),
-                        headers: { get: () => "text/calendar" },
-                    });
+                    return Promise.resolve(new Response(sampleICalData));
                 } else {
                     return Promise.reject(new Error("Network error"));
                 }
             });
 
-            await testServer.ctx.models.calendar.create({
+            await testServer.context.calendarsRepository.create({
                 name: "Cal 1",
                 url: "https://example.com/cal1.ics",
                 color: "#447dfc",
@@ -541,7 +483,7 @@ END:VCALENDAR`;
                 show_details_to_public: true,
             });
 
-            await testServer.ctx.models.calendar.create({
+            await testServer.context.calendarsRepository.create({
                 name: "Cal 2",
                 url: "https://example.com/cal2.ics",
                 color: "#ff0000",
@@ -559,20 +501,16 @@ END:VCALENDAR`;
         it("should refresh calendars with bounded concurrency", async () => {
             let activeFetches = 0;
             let maxActiveFetches = 0;
-            global.fetch.mockImplementation(async () => {
+            fetchMock.mockImplementation(async () => {
                 activeFetches++;
                 maxActiveFetches = Math.max(maxActiveFetches, activeFetches);
                 await new Promise((resolve) => setImmediate(resolve));
                 activeFetches--;
-                return {
-                    ok: true,
-                    text: () => Promise.resolve(sampleICalData),
-                    headers: { get: () => "text/calendar" },
-                };
+                return new Response(sampleICalData);
             });
 
             for (let index = 0; index < 6; index++) {
-                await testServer.ctx.models.calendar.create({
+                await testServer.context.calendarsRepository.create({
                     name: `Concurrent Calendar ${index}`,
                     url: `https://example.com/concurrent-${index}.ics`,
                     color: "#447dfc",
@@ -593,7 +531,7 @@ END:VCALENDAR`;
 
     describe("export", () => {
         it("should export calendar configurations", async () => {
-            await testServer.ctx.models.calendar.create({
+            await testServer.context.calendarsRepository.create({
                 name: "Cal 1",
                 url: "https://example.com/cal1.ics",
                 color: "#447dfc",
@@ -601,7 +539,7 @@ END:VCALENDAR`;
                 show_details_to_public: true,
             });
 
-            await testServer.ctx.models.calendar.create({
+            await testServer.context.calendarsRepository.create({
                 name: "Cal 2",
                 url: "https://example.com/cal2.ics",
                 color: "#ff0000",
@@ -644,11 +582,7 @@ SUMMARY:Created Background Event
 END:VEVENT
 END:VCALENDAR`;
 
-            global.fetch.mockResolvedValue({
-                ok: true,
-                text: () => Promise.resolve(backgroundICalData),
-                headers: { get: () => "text/calendar" },
-            });
+            fetchMock.mockImplementation(async () => new Response(backgroundICalData));
 
             const calendar = await calendarService.create({
                 name: "Created Calendar",
@@ -658,14 +592,14 @@ END:VCALENDAR`;
                 show_details_to_public: true,
             });
 
-            await flushBackgroundFetch();
+            await flushBackgroundWork();
 
-            const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
+            const updatedCalendar = await getCalendar(calendar.id);
             expect(updatedCalendar.ical_data).toContain("Created Background Event");
 
-            const events = JSON.parse(updatedCalendar.events_processed);
+            const events = parseEvents(updatedCalendar.events_processed);
             expect(events).toHaveLength(1);
-            expect(events[0].title).toBe("Created Background Event");
+            expect(events[0]?.title).toBe("Created Background Event");
         });
     });
 
@@ -683,22 +617,21 @@ END:VCALENDAR`;
                     attendees: [{ name: "Private Attendee", email: "attendee@example.com" }],
                 },
             ];
-            const calendar = await testServer.ctx.models.calendar.create({
+            const calendar = await testServer.context.calendarsRepository.create({
                 name: "Privacy Update",
                 url: "https://example.com/privacy.ics",
                 color: "#447dfc",
                 visible_to_public: true,
                 show_details_to_public: true,
                 events_processed: JSON.stringify(events),
-                events_public: JSON.stringify([{ title: "Secret Meeting" }]),
             });
 
             await calendarService.update(calendar.id, {
                 show_details_to_public: false,
             });
 
-            const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
-            const publicEvents = JSON.parse(updatedCalendar.events_public);
+            const updatedCalendar = await getCalendar(calendar.id);
+            const publicEvents = parseViews(updatedCalendar.events_public);
 
             expect(publicEvents).toHaveLength(1);
             expect(publicEvents[0]).toMatchObject({
@@ -710,28 +643,27 @@ END:VCALENDAR`;
                 },
             });
             expect(publicEvents[0]).not.toHaveProperty("url");
-            expect(publicEvents[0].extendedProps).not.toHaveProperty("organizerEmail");
-            expect(global.fetch).not.toHaveBeenCalled();
+            expect(publicEvents[0]?.extendedProps).not.toHaveProperty("organizerEmail");
+            expect(fetchMock).not.toHaveBeenCalled();
         });
 
         it("should fail closed when stored events cannot be sanitized", async () => {
-            const calendar = await testServer.ctx.models.calendar.create({
+            const calendar = await testServer.context.calendarsRepository.create({
                 name: "Invalid Stored Events",
                 url: "https://example.com/invalid-stored-events.ics",
                 color: "#447dfc",
                 visible_to_public: true,
                 show_details_to_public: true,
                 events_processed: "not-json",
-                events_public: JSON.stringify([{ title: "Sensitive Event" }]),
             });
 
             await calendarService.update(calendar.id, {
                 show_details_to_public: false,
             });
 
-            const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
-            expect(JSON.parse(updatedCalendar.events_public)).toEqual([]);
-            expect(global.fetch).not.toHaveBeenCalled();
+            const updatedCalendar = await getCalendar(calendar.id);
+            expect(parseViews(updatedCalendar.events_public)).toEqual([]);
+            expect(fetchMock).not.toHaveBeenCalled();
         });
 
         it("should reprocess events when the source URL changes", async () => {
@@ -746,13 +678,9 @@ SUMMARY:Updated Background Event
 END:VEVENT
 END:VCALENDAR`;
 
-            global.fetch.mockResolvedValue({
-                ok: true,
-                text: () => Promise.resolve(updatedICalData),
-                headers: { get: () => "text/calendar" },
-            });
+            fetchMock.mockImplementation(async () => new Response(updatedICalData));
 
-            const calendar = await testServer.ctx.models.calendar.create({
+            const calendar = await testServer.context.calendarsRepository.create({
                 name: "Needs URL Update",
                 url: "https://example.com/original-background.ics",
                 color: "#447dfc",
@@ -764,21 +692,21 @@ END:VCALENDAR`;
                 url: "https://example.com/updated-background.ics",
             });
 
-            await flushBackgroundFetch();
+            await flushBackgroundWork();
 
-            const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
+            const updatedCalendar = await getCalendar(calendar.id);
             expect(updatedCalendar.url).toBe("https://example.com/updated-background.ics");
             expect(updatedCalendar.ical_data).toContain("Updated Background Event");
 
-            const events = JSON.parse(updatedCalendar.events_processed);
+            const events = parseEvents(updatedCalendar.events_processed);
             expect(events).toHaveLength(1);
-            expect(events[0].title).toBe("Updated Background Event");
+            expect(events[0]?.title).toBe("Updated Background Event");
         });
 
         it("should rerun background sync with the latest URL when a previous sync is still pending", async () => {
             const originalUrl = "https://example.com/original-pending.ics";
             const updatedUrl = "https://example.com/updated-pending.ics";
-            const originalFetch = createDeferred();
+            const originalFetch = Promise.withResolvers<Response>();
 
             const originalICalData = `BEGIN:VCALENDAR
 VERSION:2.0
@@ -802,17 +730,13 @@ SUMMARY:Updated Background Event
 END:VEVENT
 END:VCALENDAR`;
 
-            global.fetch.mockImplementation((url) => {
+            fetchMock.mockImplementation((url) => {
                 if (url === originalUrl) {
                     return originalFetch.promise;
                 }
 
                 if (url === updatedUrl) {
-                    return Promise.resolve({
-                        ok: true,
-                        text: () => Promise.resolve(updatedICalData),
-                        headers: { get: () => "text/calendar" },
-                    });
+                    return Promise.resolve(new Response(updatedICalData));
                 }
 
                 throw new Error(`Unexpected fetch URL: ${url}`);
@@ -826,29 +750,25 @@ END:VCALENDAR`;
                 show_details_to_public: true,
             });
 
-            await flushBackgroundFetch();
+            await flushBackgroundWork();
 
             await calendarService.update(calendar.id, {
                 url: updatedUrl,
             });
 
-            originalFetch.resolve({
-                ok: true,
-                text: () => Promise.resolve(originalICalData),
-                headers: { get: () => "text/calendar" },
-            });
+            originalFetch.resolve(new Response(originalICalData));
 
-            await flushBackgroundFetch();
-            await flushBackgroundFetch();
+            await flushBackgroundWork();
+            await flushBackgroundWork();
 
-            const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
+            const updatedCalendar = await getCalendar(calendar.id);
             expect(updatedCalendar.url).toBe(updatedUrl);
             expect(updatedCalendar.ical_data).toContain("Updated Background Event");
 
-            const events = JSON.parse(updatedCalendar.events_processed);
+            const events = parseEvents(updatedCalendar.events_processed);
             expect(events).toHaveLength(1);
-            expect(events[0].title).toBe("Updated Background Event");
-            expect(global.fetch).toHaveBeenCalledWith(
+            expect(events[0]?.title).toBe("Updated Background Event");
+            expect(fetchMock).toHaveBeenCalledWith(
                 originalUrl,
                 expect.objectContaining({
                     headers: expect.objectContaining({
@@ -856,7 +776,7 @@ END:VCALENDAR`;
                     }),
                 }),
             );
-            expect(global.fetch).toHaveBeenCalledWith(
+            expect(fetchMock).toHaveBeenCalledWith(
                 updatedUrl,
                 expect.objectContaining({
                     headers: expect.objectContaining({
@@ -869,7 +789,7 @@ END:VCALENDAR`;
 
     describe("public access", () => {
         it("should not fall back to unsanitized events", async () => {
-            const calendar = await testServer.ctx.models.calendar.create({
+            const calendar = await testServer.context.calendarsRepository.create({
                 name: "Missing Public Events",
                 url: "https://example.com/missing-public-events.ics",
                 color: "#447dfc",
@@ -878,7 +798,7 @@ END:VCALENDAR`;
                 events_processed: JSON.stringify([{ title: "Sensitive Event" }]),
             });
 
-            const calendars = await testServer.ctx.models.calendar.getAllForAccess(false);
+            const calendars = await testServer.context.calendarsRepository.getAllForAccess(false);
 
             expect(calendars).toEqual([
                 expect.objectContaining({
@@ -907,19 +827,19 @@ END:VCALENDAR`;
             expect(result.skipped).toBe(0);
             expect(result.errors).toHaveLength(0);
 
-            const calendars = await testServer.ctx.models.calendar.getAll();
+            const calendars = await testServer.context.calendarsRepository.getAll();
             const importedCalendar = calendars.find((cal) => cal.name === "Imported Cal");
             expect(importedCalendar).toMatchObject({
                 name: "Imported Cal",
                 visible_to_public: 1,
                 show_details_to_public: 0,
             });
-            expect(importedCalendar.url).toBe("https://example.com/imported.ics");
-            expect(importedCalendar.color).toBe("#00ff00");
+            expect(importedCalendar?.url).toBe("https://example.com/imported.ics");
+            expect(importedCalendar?.color).toBe("#00ff00");
         });
 
         it("should skip existing calendars", async () => {
-            await testServer.ctx.models.calendar.create({
+            await testServer.context.calendarsRepository.create({
                 name: "Existing Cal",
                 url: "https://example.com/existing.ics",
                 color: "#447dfc",
@@ -940,7 +860,7 @@ END:VCALENDAR`;
             expect(result.skipped).toBe(1);
             expect(result.errors).toHaveLength(0);
 
-            const calendars = await testServer.ctx.models.calendar.getAll();
+            const calendars = await testServer.context.calendarsRepository.getAll();
             const existingCalendars = calendars.filter(
                 (cal) => cal.url === "https://example.com/existing.ics",
             );
@@ -959,10 +879,10 @@ END:VCALENDAR`;
             expect(result.imported).toBe(1);
             expect(result.skipped).toBe(0);
             expect(result.errors).toHaveLength(2);
-            expect(result.errors[0].message).toBe("Name and URL are required");
-            expect(result.errors[1].message).toBe("Name and URL are required");
+            expect(result.errors[0]?.message).toBe("Name and URL are required");
+            expect(result.errors[1]?.message).toBe("Name and URL are required");
 
-            const calendars = await testServer.ctx.models.calendar.getAll();
+            const calendars = await testServer.context.calendarsRepository.getAll();
             const validCalendar = calendars.find((cal) => cal.name === "Valid Cal");
             expect(validCalendar).toMatchObject({
                 name: "Valid Cal",
@@ -982,11 +902,7 @@ SUMMARY:Imported Background Event
 END:VEVENT
 END:VCALENDAR`;
 
-            global.fetch.mockResolvedValue({
-                ok: true,
-                text: () => Promise.resolve(importedICalData),
-                headers: { get: () => "text/calendar" },
-            });
+            fetchMock.mockImplementation(async () => new Response(importedICalData));
 
             const result = await calendarService.importCalendars([
                 {
@@ -998,16 +914,16 @@ END:VCALENDAR`;
 
             expect(result.imported).toBe(1);
 
-            await flushBackgroundFetch();
+            await flushBackgroundWork();
 
-            const importedCalendar = await testServer.ctx.models.calendar.getByUrl(
+            const importedCalendar = await getCalendar(
                 "https://example.com/imported-background.ics",
             );
-            expect(importedCalendar.ical_data).toContain("Imported Background Event");
+            expect(importedCalendar?.ical_data).toContain("Imported Background Event");
 
-            const events = JSON.parse(importedCalendar.events_processed);
+            const events = parseEvents(importedCalendar.events_processed);
             expect(events).toHaveLength(1);
-            expect(events[0].title).toBe("Imported Background Event");
+            expect(events[0]?.title).toBe("Imported Background Event");
         });
     });
 
@@ -1033,17 +949,13 @@ DURATION:PT3H
 END:VEVENT
 END:VCALENDAR`;
 
-            global.fetch.mockResolvedValue({
-                ok: true,
-                text: () => Promise.resolve(realWorldICalData),
-                headers: { get: () => "text/calendar" },
-            });
+            fetchMock.mockImplementation(async () => new Response(realWorldICalData));
 
-            const calendar = await testServer.ctx.models.calendar.create(sampleCalendar);
+            const calendar = await testServer.context.calendarsRepository.create(sampleCalendar);
             await calendarService.refresh(calendar.id, sampleCalendar.url);
 
-            const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
-            const events = JSON.parse(updatedCalendar.events_processed);
+            const updatedCalendar = await getCalendar(calendar.id);
+            const events = parseEvents(updatedCalendar.events_processed);
 
             expect(events).toHaveLength(1);
             const event = events[0];
@@ -1081,28 +993,24 @@ DESCRIPTION:Event with UTC time
 END:VEVENT
 END:VCALENDAR`;
 
-            global.fetch.mockResolvedValue({
-                ok: true,
-                text: () => Promise.resolve(timezoneICalData),
-                headers: { get: () => "text/calendar" },
-            });
+            fetchMock.mockImplementation(async () => new Response(timezoneICalData));
 
-            const calendar = await testServer.ctx.models.calendar.create(sampleCalendar);
+            const calendar = await testServer.context.calendarsRepository.create(sampleCalendar);
             await calendarService.refresh(calendar.id, sampleCalendar.url);
 
-            const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
-            const events = JSON.parse(updatedCalendar.events_processed);
+            const updatedCalendar = await getCalendar(calendar.id);
+            const events = parseEvents(updatedCalendar.events_processed);
 
             expect(events).toHaveLength(2);
 
             const floatingEvent = events.find((e) => e.uid === "floating-time@example.com");
             const utcEvent = events.find((e) => e.uid === "utc-time@example.com");
 
-            expect(floatingEvent.start).toBe("2025-10-05T14:00:00");
-            expect(floatingEvent.end).toBe("2025-10-05T15:00:00");
+            expect(floatingEvent?.start).toBe("2025-10-05T14:00:00");
+            expect(floatingEvent?.end).toBe("2025-10-05T15:00:00");
 
-            expect(utcEvent.start).toBe("2025-10-05T14:00:00.000Z");
-            expect(utcEvent.end).toBe("2025-10-05T15:00:00.000Z");
+            expect(utcEvent?.start).toBe("2025-10-05T14:00:00.000Z");
+            expect(utcEvent?.end).toBe("2025-10-05T15:00:00.000Z");
         });
     });
 
@@ -1131,13 +1039,9 @@ DTSTAMP:20240103T120000Z
 END:VEVENT
 END:VCALENDAR`;
 
-            global.fetch.mockResolvedValue({
-                ok: true,
-                text: () => Promise.resolve(complexICalData),
-                headers: { get: () => "text/calendar" },
-            });
+            fetchMock.mockImplementation(async () => new Response(complexICalData));
 
-            const calendar = await testServer.ctx.models.calendar.create({
+            const calendar = await testServer.context.calendarsRepository.create({
                 ...sampleCalendar,
                 visible_to_public: true,
                 show_details_to_public: true,
@@ -1145,8 +1049,8 @@ END:VCALENDAR`;
 
             await calendarService.refresh(calendar.id, sampleCalendar.url);
 
-            const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
-            const publicEvents = JSON.parse(updatedCalendar.events_public);
+            const updatedCalendar = await getCalendar(calendar.id);
+            const publicEvents = parseViews(updatedCalendar.events_public);
 
             expect(publicEvents).toHaveLength(1);
             const fcEvent = publicEvents[0];
@@ -1159,7 +1063,7 @@ END:VCALENDAR`;
             });
             expect(fcEvent).not.toHaveProperty("url");
 
-            expect(fcEvent.extendedProps).toMatchObject({
+            expect(fcEvent?.extendedProps).toMatchObject({
                 description: "",
                 location: "",
                 uid: "complex-event@example.com",
@@ -1171,10 +1075,10 @@ END:VCALENDAR`;
                 dtStamp: "2024-01-03T12:00:00.000Z",
                 show_details_to_public: true,
             });
-            expect(fcEvent.extendedProps).not.toHaveProperty("organizerEmail");
-            expect(fcEvent.extendedProps).not.toHaveProperty("attendeeNames");
-            expect(fcEvent.extendedProps).not.toHaveProperty("attendeeEmails");
-            expect(fcEvent.extendedProps).not.toHaveProperty("attendeeCount");
+            expect(fcEvent?.extendedProps).not.toHaveProperty("organizerEmail");
+            expect(fcEvent?.extendedProps).not.toHaveProperty("attendeeNames");
+            expect(fcEvent?.extendedProps).not.toHaveProperty("attendeeEmails");
+            expect(fcEvent?.extendedProps).not.toHaveProperty("attendeeCount");
         });
 
         it("should strip sensitive data for public view when show_details_to_public is false", async () => {
@@ -1194,13 +1098,9 @@ URL:https://private.example.com/meeting
 END:VEVENT
 END:VCALENDAR`;
 
-            global.fetch.mockResolvedValue({
-                ok: true,
-                text: () => Promise.resolve(sensitiveICalData),
-                headers: { get: () => "text/calendar" },
-            });
+            fetchMock.mockImplementation(async () => new Response(sensitiveICalData));
 
-            const calendar = await testServer.ctx.models.calendar.create({
+            const calendar = await testServer.context.calendarsRepository.create({
                 ...sampleCalendar,
                 visible_to_public: true,
                 show_details_to_public: false,
@@ -1208,9 +1108,9 @@ END:VCALENDAR`;
 
             await calendarService.refresh(calendar.id, sampleCalendar.url);
 
-            const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
-            const publicEvents = JSON.parse(updatedCalendar.events_public);
-            const authenticatedEvents = JSON.parse(updatedCalendar.events_private);
+            const updatedCalendar = await getCalendar(calendar.id);
+            const publicEvents = parseViews(updatedCalendar.events_public);
+            const authenticatedEvents = parseViews(updatedCalendar.events_private);
 
             expect(publicEvents).toHaveLength(1);
             expect(authenticatedEvents).toHaveLength(1);
@@ -1226,22 +1126,22 @@ END:VCALENDAR`;
             });
 
             expect(publicEvent).not.toHaveProperty("url");
-            expect(publicEvent.extendedProps).toMatchObject({
+            expect(publicEvent?.extendedProps).toMatchObject({
                 description: "",
                 location: "",
                 uid: "sensitive-event@example.com",
                 show_details_to_public: false,
             });
 
-            expect(publicEvent.extendedProps).not.toHaveProperty("organizerEmail");
-            expect(publicEvent.extendedProps).not.toHaveProperty("attendeeNames");
+            expect(publicEvent?.extendedProps).not.toHaveProperty("organizerEmail");
+            expect(publicEvent?.extendedProps).not.toHaveProperty("attendeeNames");
 
             expect(authEvent).toMatchObject({
                 title: "Private Meeting",
                 url: "https://private.example.com/meeting",
             });
 
-            expect(authEvent.extendedProps).toMatchObject({
+            expect(authEvent?.extendedProps).toMatchObject({
                 description: "Confidential meeting details",
                 location: "Secret Location",
                 organizerEmail: "private@example.com",
@@ -1272,19 +1172,15 @@ DESCRIPTION:Another public description
 END:VEVENT
 END:VCALENDAR`;
 
-            global.fetch.mockResolvedValue({
-                ok: true,
-                text: () => Promise.resolve(mixedICalData),
-                headers: { get: () => "text/calendar" },
-            });
+            fetchMock.mockImplementation(async () => new Response(mixedICalData));
 
-            const publicCalendar = await testServer.ctx.models.calendar.create({
+            const publicCalendar = await testServer.context.calendarsRepository.create({
                 ...sampleCalendar,
                 visible_to_public: true,
                 show_details_to_public: true,
             });
 
-            const privateCalendar = await testServer.ctx.models.calendar.create({
+            const privateCalendar = await testServer.context.calendarsRepository.create({
                 ...sampleCalendar,
                 url: "https://example.com/private.ics",
                 visible_to_public: false,
@@ -1294,17 +1190,13 @@ END:VCALENDAR`;
             await calendarService.refresh(publicCalendar.id, sampleCalendar.url);
             await calendarService.refresh(privateCalendar.id, "https://example.com/private.ics");
 
-            const publicCalendarData = await testServer.ctx.models.calendar.getById(
-                publicCalendar.id,
-            );
-            const privateCalendarData = await testServer.ctx.models.calendar.getById(
-                privateCalendar.id,
-            );
+            const publicCalendarData = await getCalendar(publicCalendar.id);
+            const privateCalendarData = await getCalendar(privateCalendar.id);
 
-            const publicCalendarPublicEvents = JSON.parse(publicCalendarData.events_public);
-            const publicCalendarAuthEvents = JSON.parse(publicCalendarData.events_private);
-            const privateCalendarPublicEvents = JSON.parse(privateCalendarData.events_public);
-            const privateCalendarAuthEvents = JSON.parse(privateCalendarData.events_private);
+            const publicCalendarPublicEvents = parseViews(publicCalendarData.events_public);
+            const publicCalendarAuthEvents = parseViews(publicCalendarData.events_private);
+            const privateCalendarPublicEvents = parseViews(privateCalendarData.events_public);
+            const privateCalendarAuthEvents = parseViews(privateCalendarData.events_private);
 
             expect(publicCalendarPublicEvents).toHaveLength(2);
             expect(publicCalendarAuthEvents).toHaveLength(2);
@@ -1312,21 +1204,17 @@ END:VCALENDAR`;
             expect(privateCalendarPublicEvents).toHaveLength(0);
             expect(privateCalendarAuthEvents).toHaveLength(2);
 
-            expect(publicCalendarPublicEvents[0].title).toBe("Public Event 1");
-            expect(publicCalendarAuthEvents[0].title).toBe("Public Event 1");
-            expect(privateCalendarAuthEvents[0].title).toBe("Public Event 1");
+            expect(publicCalendarPublicEvents[0]?.title).toBe("Public Event 1");
+            expect(publicCalendarAuthEvents[0]?.title).toBe("Public Event 1");
+            expect(privateCalendarAuthEvents[0]?.title).toBe("Public Event 1");
         });
     });
 
     describe("buildExtendedProps", () => {
         it("should build correct extended properties structure", async () => {
-            global.fetch.mockResolvedValue({
-                ok: true,
-                text: () => Promise.resolve(sampleICalData),
-                headers: { get: () => "text/calendar" },
-            });
+            fetchMock.mockImplementation(async () => new Response(sampleICalData));
 
-            const testCalendar = await testServer.ctx.models.calendar.create({
+            const testCalendar = await testServer.context.calendarsRepository.create({
                 name: "Extended Props Test",
                 url: "https://example.com/test.ics",
                 color: "#447dfc",
@@ -1338,7 +1226,7 @@ END:VCALENDAR`;
 
             expect(result.authenticatedEvents).toHaveLength(4);
             const event = result.authenticatedEvents[0];
-            const extendedProps = event.extendedProps;
+            const extendedProps = event?.extendedProps;
 
             expect(extendedProps).toHaveProperty("uid");
             expect(extendedProps).toHaveProperty("description", "This is a test event");
@@ -1387,17 +1275,13 @@ DESCRIPTION:This instance was moved to a different time
 END:VEVENT
 END:VCALENDAR`;
 
-            global.fetch.mockResolvedValue({
-                ok: true,
-                text: () => Promise.resolve(recurringWithExceptionsICalData),
-                headers: { get: () => "text/calendar" },
-            });
+            fetchMock.mockImplementation(async () => new Response(recurringWithExceptionsICalData));
 
-            const calendar = await testServer.ctx.models.calendar.create(sampleCalendar);
+            const calendar = await testServer.context.calendarsRepository.create(sampleCalendar);
             await calendarService.refresh(calendar.id, sampleCalendar.url);
 
-            const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
-            const events = JSON.parse(updatedCalendar.events_processed);
+            const updatedCalendar = await getCalendar(calendar.id);
+            const events = parseEvents(updatedCalendar.events_processed);
 
             expect(events).toHaveLength(4);
 
@@ -1440,20 +1324,16 @@ LAST-MODIFIED:20251202T090000Z
 END:VEVENT
 END:VCALENDAR`;
 
-            global.fetch.mockResolvedValue({
-                ok: true,
-                text: () => Promise.resolve(partialOverrideICalData),
-                headers: { get: () => "text/calendar" },
-            });
+            fetchMock.mockImplementation(async () => new Response(partialOverrideICalData));
 
-            const calendar = await testServer.ctx.models.calendar.create({
+            const calendar = await testServer.context.calendarsRepository.create({
                 ...sampleCalendar,
                 url: "https://example.com/partial-override.ics",
             });
             await calendarService.refresh(calendar.id, calendar.url);
 
-            const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
-            const events = JSON.parse(updatedCalendar.events_processed);
+            const updatedCalendar = await getCalendar(calendar.id);
+            const events = parseEvents(updatedCalendar.events_processed);
 
             expect(events).toHaveLength(3);
 
@@ -1473,7 +1353,7 @@ END:VCALENDAR`;
                 },
                 lastModified: "2025-12-02T09:00:00.000Z",
             });
-            expect(modifiedEvent.attendees).toEqual([
+            expect(modifiedEvent?.attendees).toEqual([
                 expect.objectContaining({
                     email: "member@example.com",
                     name: "Member One",
@@ -1506,20 +1386,16 @@ DESCRIPTION:This occurrence changed metadata only
 END:VEVENT
 END:VCALENDAR`;
 
-            global.fetch.mockResolvedValue({
-                ok: true,
-                text: () => Promise.resolve(metadataOnlyOverrideICalData),
-                headers: { get: () => "text/calendar" },
-            });
+            fetchMock.mockImplementation(async () => new Response(metadataOnlyOverrideICalData));
 
-            const calendar = await testServer.ctx.models.calendar.create({
+            const calendar = await testServer.context.calendarsRepository.create({
                 ...sampleCalendar,
                 url: "https://example.com/metadata-only-override.ics",
             });
             await calendarService.refresh(calendar.id, calendar.url);
 
-            const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
-            const events = JSON.parse(updatedCalendar.events_processed);
+            const updatedCalendar = await getCalendar(calendar.id);
+            const events = parseEvents(updatedCalendar.events_processed);
 
             expect(events).toHaveLength(3);
 
@@ -1564,25 +1440,21 @@ DESCRIPTION:This is a modified instance without its master
 END:VEVENT
 END:VCALENDAR`;
 
-            global.fetch.mockResolvedValue({
-                ok: true,
-                text: () => Promise.resolve(orphanRecurrenceIdICalData),
-                headers: { get: () => "text/calendar" },
-            });
+            fetchMock.mockImplementation(async () => new Response(orphanRecurrenceIdICalData));
 
-            const calendar = await testServer.ctx.models.calendar.create({
+            const calendar = await testServer.context.calendarsRepository.create({
                 ...sampleCalendar,
                 url: "https://example.com/orphan-test.ics",
             });
             await calendarService.refresh(calendar.id, calendar.url);
 
-            const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
-            const events = JSON.parse(updatedCalendar.events_processed);
+            const updatedCalendar = await getCalendar(calendar.id);
+            const events = parseEvents(updatedCalendar.events_processed);
 
             // Should only have 1 event - the single event
             // The orphan RECURRENCE-ID event should be skipped
             expect(events).toHaveLength(1);
-            expect(events[0].title).toBe("Regular Single Event");
+            expect(events[0]?.title).toBe("Regular Single Event");
         });
 
         it("should handle semi-monthly recurring events correctly", async () => {
@@ -1607,20 +1479,16 @@ SUMMARY:Semi-Monthly Meeting (3rd Wed)
 END:VEVENT
 END:VCALENDAR`;
 
-            global.fetch.mockResolvedValue({
-                ok: true,
-                text: () => Promise.resolve(semiMonthlyICalData),
-                headers: { get: () => "text/calendar" },
-            });
+            fetchMock.mockImplementation(async () => new Response(semiMonthlyICalData));
 
-            const calendar = await testServer.ctx.models.calendar.create({
+            const calendar = await testServer.context.calendarsRepository.create({
                 ...sampleCalendar,
                 url: "https://example.com/semi-monthly.ics",
             });
             await calendarService.refresh(calendar.id, calendar.url);
 
-            const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
-            const events = JSON.parse(updatedCalendar.events_processed);
+            const updatedCalendar = await getCalendar(calendar.id);
+            const events = parseEvents(updatedCalendar.events_processed);
 
             // Should have 6 events total (3 from each recurring rule)
             expect(events).toHaveLength(6);
@@ -1654,20 +1522,16 @@ SUMMARY:Google Style Recurring (Modified)
 END:VEVENT
 END:VCALENDAR`;
 
-            global.fetch.mockResolvedValue({
-                ok: true,
-                text: () => Promise.resolve(googleStyleICalData),
-                headers: { get: () => "text/calendar" },
-            });
+            fetchMock.mockImplementation(async () => new Response(googleStyleICalData));
 
-            const calendar = await testServer.ctx.models.calendar.create({
+            const calendar = await testServer.context.calendarsRepository.create({
                 ...sampleCalendar,
                 url: "https://example.com/google-style.ics",
             });
             await calendarService.refresh(calendar.id, calendar.url);
 
-            const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
-            const events = JSON.parse(updatedCalendar.events_processed);
+            const updatedCalendar = await getCalendar(calendar.id);
+            const events = parseEvents(updatedCalendar.events_processed);
 
             expect(events).toHaveLength(2);
 
@@ -1698,20 +1562,16 @@ STATUS:CANCELLED
 END:VEVENT
 END:VCALENDAR`;
 
-            global.fetch.mockResolvedValue({
-                ok: true,
-                text: () => Promise.resolve(cancelledOccurrenceICalData),
-                headers: { get: () => "text/calendar" },
-            });
+            fetchMock.mockImplementation(async () => new Response(cancelledOccurrenceICalData));
 
-            const calendar = await testServer.ctx.models.calendar.create({
+            const calendar = await testServer.context.calendarsRepository.create({
                 ...sampleCalendar,
                 url: "https://example.com/cancelled-occurrence.ics",
             });
             await calendarService.refresh(calendar.id, calendar.url);
 
-            const updatedCalendar = await testServer.ctx.models.calendar.getById(calendar.id);
-            const events = JSON.parse(updatedCalendar.events_processed);
+            const updatedCalendar = await getCalendar(calendar.id);
+            const events = parseEvents(updatedCalendar.events_processed);
 
             expect(events).toHaveLength(2);
             expect(
@@ -1947,13 +1807,9 @@ DTSTAMP:20250927T201556Z
 END:VEVENT
 END:VCALENDAR`;
 
-            global.fetch.mockResolvedValue({
-                ok: true,
-                text: () => Promise.resolve(realUfcStyleData),
-                headers: { get: () => "text/calendar" },
-            });
+            fetchMock.mockImplementation(async () => new Response(realUfcStyleData));
 
-            const calendar = await testServer.ctx.models.calendar.create({
+            const calendar = await testServer.context.calendarsRepository.create({
                 ...sampleCalendar,
                 visible_to_public: true,
                 show_details_to_public: true,
@@ -1985,7 +1841,7 @@ END:VCALENDAR`;
                 allDay: false,
             });
 
-            expect(publicEvent.extendedProps).toMatchObject({
+            expect(publicEvent?.extendedProps).toMatchObject({
                 description: "",
                 location: "",
                 uid: "https://www.ufc.com/event/ufc-320",
@@ -1996,8 +1852,8 @@ END:VCALENDAR`;
                 dtStamp: "2025-09-27T20:15:56.000Z",
                 show_details_to_public: true,
             });
-            expect(publicEvent.extendedProps).not.toHaveProperty("organizerEmail");
-            expect(publicEvent.extendedProps).not.toHaveProperty("attendeeNames");
+            expect(publicEvent?.extendedProps).not.toHaveProperty("organizerEmail");
+            expect(publicEvent?.extendedProps).not.toHaveProperty("attendeeNames");
 
             const authEvent = result.authenticatedEvents[0];
             expect(authEvent).toMatchObject({
@@ -2005,7 +1861,7 @@ END:VCALENDAR`;
                 start: "2025-10-05T02:00:00.000Z",
                 allDay: false,
             });
-            expect(authEvent.extendedProps).toMatchObject({
+            expect(authEvent?.extendedProps).toMatchObject({
                 description:
                     "Main Card\n--------------------\n• Magomed Ankalaev (C) vs. Alex Pereira (#1) @205",
                 location: "T-Mobile Arena, Las Vegas, United States",

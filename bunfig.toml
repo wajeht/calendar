@@ -14,4 +14,4 @@ ignorePatterns = ["public/", "src/db/migrations/"]
 correctness = "error"
 
 [test]
-preload = ["./src/test/setup.js"]
+preload = ["./src/test/setup.ts"]

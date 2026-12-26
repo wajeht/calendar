@@ -1,19 +1,20 @@
 import { describe, it, expect, beforeEach } from "bun:test";
+
+import { setupTestServer } from "../test/test-server.js";
 import { like } from "drizzle-orm";
-import { settings } from "../../db/schema.js";
-import { setupAuthenticatedTestServer } from "../../utils/test-utils.js";
+import { settings } from "../db/schema.js";
 
 describe("Feed Router", () => {
-    const server = setupAuthenticatedTestServer();
+    const server = setupTestServer({ authenticated: true });
 
     beforeEach(async () => {
         await server.cleanDatabase();
-        server.ctx.db.orm.delete(settings).where(like(settings.key, "feed_%")).run();
+        server.context.database.orm.delete(settings).where(like(settings.key, "feed_%")).run();
     });
 
     describe("GET /api/feed/:token.ics", () => {
         it("should return iCal feed with valid token", async () => {
-            await server.ctx.models.calendar.create({
+            await server.context.calendarsRepository.create({
                 name: "Test Calendar",
                 url: "https://example.com/calendar.ics",
                 color: "#447dfc",
@@ -36,8 +37,8 @@ END:VCALENDAR`,
             const response = await server.get(`/api/feed/${token}.ics`);
 
             expect(response.status).toBe(200);
-            expect(response.headers["content-type"]).toContain("text/calendar");
-            expect(response.headers["content-disposition"]).toContain("calendar.ics");
+            expect(response.headers.get("content-type")).toContain("text/calendar");
+            expect(response.headers.get("content-disposition")).toContain("calendar.ics");
             expect(response.text).toContain("BEGIN:VCALENDAR");
             expect(response.text).toContain("END:VCALENDAR");
             expect(response.text).toContain("BEGIN:VEVENT");
@@ -51,7 +52,7 @@ END:VCALENDAR`,
         });
 
         it("should combine multiple calendars into one feed", async () => {
-            await server.ctx.models.calendar.create({
+            await server.context.calendarsRepository.create({
                 name: "Calendar 1",
                 url: "https://example.com/cal1.ics",
                 color: "#ff0000",
@@ -67,7 +68,7 @@ END:VCALENDAR`,
                 show_details_to_public: true,
             });
 
-            await server.ctx.models.calendar.create({
+            await server.context.calendarsRepository.create({
                 name: "Calendar 2",
                 url: "https://example.com/cal2.ics",
                 color: "#00ff00",
@@ -96,7 +97,7 @@ END:VCALENDAR`,
         });
 
         it("should only include selected calendars when specified", async () => {
-            const cal1 = await server.ctx.models.calendar.create({
+            const cal1 = await server.context.calendarsRepository.create({
                 name: "Calendar 1",
                 url: "https://example.com/cal1.ics",
                 color: "#ff0000",
@@ -112,7 +113,7 @@ END:VCALENDAR`,
                 show_details_to_public: true,
             });
 
-            await server.ctx.models.calendar.create({
+            await server.context.calendarsRepository.create({
                 name: "Calendar 2",
                 url: "https://example.com/cal2.ics",
                 color: "#00ff00",
@@ -143,7 +144,7 @@ END:VCALENDAR`,
         });
 
         it("should include all calendars when no selection is made", async () => {
-            await server.ctx.models.calendar.create({
+            await server.context.calendarsRepository.create({
                 name: "Calendar 1",
                 url: "https://example.com/cal1.ics",
                 color: "#ff0000",
@@ -159,7 +160,7 @@ END:VCALENDAR`,
                 show_details_to_public: true,
             });
 
-            await server.ctx.models.calendar.create({
+            await server.context.calendarsRepository.create({
                 name: "Calendar 2",
                 url: "https://example.com/cal2.ics",
                 color: "#00ff00",
@@ -202,7 +203,7 @@ END:VCALENDAR`,
         });
 
         it("should handle calendars without iCal data", async () => {
-            await server.ctx.models.calendar.create({
+            await server.context.calendarsRepository.create({
                 name: "Empty Calendar",
                 url: "https://example.com/empty.ics",
                 color: "#ff0000",

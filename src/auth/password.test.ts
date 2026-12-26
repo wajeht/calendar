@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { createPasswords } from "./password.js";
+import { createPasswords, isPasswordTooLong } from "./password.js";
 
 const passwords = createPasswords("test");
 
@@ -23,7 +23,7 @@ describe("passwords", () => {
     });
 
     it("counts bytes instead of characters", () => {
-        expect(passwords.isTooLong("a".repeat(72))).toBe(false);
-        expect(passwords.isTooLong("é".repeat(37))).toBe(true);
+        expect(isPasswordTooLong("a".repeat(72))).toBe(false);
+        expect(isPasswordTooLong("é".repeat(37))).toBe(true);
     });
 });

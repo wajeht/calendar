@@ -1,9 +1,10 @@
 import { describe, it, expect } from "bun:test";
-import { setupTestServer, setupAuthenticatedTestServer } from "../../utils/test-utils.js";
+
+import { setupTestServer } from "../test/test-server.js";
 
 describe("Settings", () => {
     const server = setupTestServer();
-    const authServer = setupAuthenticatedTestServer();
+    const authServer = setupTestServer({ authenticated: true });
 
     describe("GET /api/settings/cron", () => {
         it("should get cron settings when authenticated", async () => {

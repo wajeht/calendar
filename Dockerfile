@@ -42,4 +42,4 @@ HEALTHCHECK --interval=30s --timeout=30s --start-period=5s --retries=3 \
 ENV NODE_ENV=production
 ENV APP_ENV=production
 
-CMD ["bun", "src/server.js"]
+CMD ["bun", "src/server.ts"]
