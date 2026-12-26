@@ -16,7 +16,7 @@ describe("static cache policy", () => {
     });
 
     afterAll(async () => {
-        await ctx.db.destroy();
+        ctx.db.close();
         if (previousLogLevel === undefined) delete process.env.LOG_LEVEL;
         else process.env.LOG_LEVEL = previousLogLevel;
     });

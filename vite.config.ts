@@ -3,9 +3,9 @@ import { fileURLToPath, URL } from "node:url";
 
 import { defineConfig } from "vite-plus";
 import vue from "@vitejs/plugin-vue";
-import { config } from "./src/config.js";
 import tailwindcss from "@tailwindcss/vite";
 
+const apiPort = Number(process.env.APP_PORT) || 80;
 const isDev = process.env.NODE_ENV === "development";
 
 export default defineConfig({
@@ -42,23 +42,23 @@ export default defineConfig({
     root: "./src/vue",
     publicDir: "./public",
     server: {
-        port: config.app.vuePort,
+        port: Number(process.env.APP_VUE_PORT) || 3000,
         host: true,
         strictPort: true, // fail if 3000 is taken
         allowedHosts: ["localhost"],
         proxy: {
             "^/api/(?!.*\\.js$).*": {
-                target: `http://localhost:${config.app.port}`,
+                target: `http://localhost:${apiPort}`,
                 changeOrigin: true,
                 rewrite: (path) => path.replace(/^\/api/, "/api"),
             },
             "/healthz": {
-                target: `http://localhost:${config.app.port}`,
+                target: `http://localhost:${apiPort}`,
                 changeOrigin: true,
                 rewrite: (path) => path,
             },
             "/favicon.ico": {
-                target: `http://localhost:${config.app.port}`,
+                target: `http://localhost:${apiPort}`,
                 changeOrigin: true,
                 rewrite: (path) => path,
             },

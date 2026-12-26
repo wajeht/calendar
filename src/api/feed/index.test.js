@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach } from "bun:test";
+import { like } from "drizzle-orm";
+import { settings } from "../../db/schema.js";
 import { setupAuthenticatedTestServer } from "../../utils/test-utils.js";
 
 describe("Feed Router", () => {
@@ -6,7 +8,7 @@ describe("Feed Router", () => {
 
     beforeEach(async () => {
         await server.cleanDatabase();
-        await server.ctx.db("settings").where("key", "like", "feed_%").del();
+        server.ctx.db.orm.delete(settings).where(like(settings.key, "feed_%")).run();
     });
 
     describe("GET /api/feed/:token.ics", () => {

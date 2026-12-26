@@ -1,7 +1,7 @@
 import { describe, it, expect } from "bun:test";
-import { setupAuthenticatedTestServer } from "../../utils/test-utils.js";
+import { setupAuthenticatedTestServer } from "../utils/test-utils.js";
 
-describe("Settings Model", () => {
+describe("settings repository", () => {
     const server = setupAuthenticatedTestServer();
 
     describe("get", () => {

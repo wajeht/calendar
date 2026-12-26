@@ -5,10 +5,10 @@ ignoreScripts = true
 [fmt]
 printWidth = 100
 tabWidth = 4
-ignorePatterns = ["public/"]
+ignorePatterns = ["public/", "src/db/migrations/"]
 
 [lint]
-ignorePatterns = ["public/"]
+ignorePatterns = ["public/", "src/db/migrations/"]
 
 [lint.categories]
 correctness = "error"

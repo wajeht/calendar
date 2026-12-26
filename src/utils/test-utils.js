@@ -1,5 +1,6 @@
 import request from "supertest";
 import { beforeAll, afterAll } from "bun:test";
+import { calendars } from "../db/schema.js";
 
 const emptyCalendarIcs = `BEGIN:VCALENDAR
 VERSION:2.0
@@ -16,8 +17,6 @@ export async function createTestServer() {
     });
     const { createApp } = await import("../app.js");
     const { app, ctx } = await createApp();
-
-    await ctx.db.migrate.latest();
 
     const hashedPassword = await ctx.utils.hashPassword("test-password");
     await ctx.models.settings.set("app_password", hashedPassword);
@@ -49,13 +48,11 @@ export async function createTestServer() {
     }
 
     async function cleanDatabase() {
-        await ctx.db("calendars").del();
+        ctx.db.orm.delete(calendars).run();
     }
 
     async function stop() {
-        if (ctx.db && typeof ctx.db.destroy === "function") {
-            await ctx.db.destroy();
-        }
+        ctx.db.close();
     }
 
     return {

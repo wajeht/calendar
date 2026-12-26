@@ -21,14 +21,7 @@ lint:
 	@bun run lint
 
 db-migrate:
-	@bun run db:migrate:latest
-
-db-rollback:
-	@bun run db:migrate:rollback
-
-db-reset:
-	make db-rollback
-	make db-migrate
+	@bun run db:migrate
 
 up:
 	@bun run dev

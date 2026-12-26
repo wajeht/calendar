@@ -11,10 +11,9 @@ export async function createApp(customConfig = {}) {
     const ctx = createContext(customConfig);
 
     const app = express()
-        .use(cors(ctx.config.cors || {}))
+        .use(cors({ ...ctx.config.cors, origin: ctx.config.cors.origin ?? false }))
         .use(
             helmet({
-                ...ctx.config.security,
                 contentSecurityPolicy: {
                     directives: {
                         defaultSrc: ["'self'"],
@@ -91,11 +90,11 @@ export async function createApp(customConfig = {}) {
         })
         .use(ctx.logger.middleware())
         .use(cookieParser())
-        .use(express.json({ limit: ctx.config.app.jsonLimit || "1mb" }))
+        .use(express.json({ limit: ctx.config.app.jsonLimit }))
         .use(
             express.urlencoded({
                 extended: true,
-                limit: ctx.config.app.urlEncodedLimit || "1mb",
+                limit: ctx.config.app.jsonLimit,
             }),
         )
         .use(
@@ -110,17 +109,9 @@ export async function createApp(customConfig = {}) {
                         return;
                     }
 
-                    const extensionPattern = new RegExp(
-                        `\\.(${ctx.config.cache.staticExtensions.join("|")})$`,
-                    );
                     const isVersionedAsset =
                         /[\\/]assets[\\/][^\\/]+-[A-Za-z0-9_-]{8,}\.[^\\/]+$/.test(path);
-                    if (
-                        ctx.config.app.env === "production" &&
-                        ctx.config.cache.staticImmutable &&
-                        isVersionedAsset &&
-                        path.match(extensionPattern)
-                    ) {
+                    if (ctx.config.app.env === "production" && isVersionedAsset) {
                         res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
                         res.setHeader("Vary", "Accept-Encoding");
                     }
@@ -150,7 +141,7 @@ export async function createServer(customConfig = {}) {
 
     const server = app.listen(PORT);
 
-    const serverTimeout = ctx.config.timeouts?.server || 120000;
+    const serverTimeout = 120000;
     server.timeout = serverTimeout;
     server.keepAliveTimeout = 65000;
     server.headersTimeout = 66000;
@@ -204,10 +195,8 @@ export async function closeServer({ server, ctx }) {
         }
 
         try {
-            if (ctx.db && typeof ctx.db.destroy === "function") {
-                await ctx.db.destroy();
-                ctx.logger.info("database connections closed");
-            }
+            ctx.db.close();
+            ctx.logger.info("database connections closed");
         } catch (error) {
             ctx.logger.warn("error closing database", { error: error.message });
         }

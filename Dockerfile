@@ -7,9 +7,8 @@ WORKDIR /usr/src/app
 COPY package.json bun.lock bunfig.toml ./
 RUN --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lockfile
 
-# Vite imports the shared config. Server-only changes can reuse the Vue build.
+# Server-only changes can reuse the Vue build.
 COPY vite.config.ts ./
-COPY src/config.js ./src/config.js
 COPY src/vue ./src/vue
 
 RUN bun run build
@@ -43,4 +42,4 @@ HEALTHCHECK --interval=30s --timeout=30s --start-period=5s --retries=3 \
 ENV NODE_ENV=production
 ENV APP_ENV=production
 
-CMD ["sh", "-c", "bun run db:migrate:latest && exec bun src/server.js"]
+CMD ["bun", "src/server.js"]

@@ -9,14 +9,14 @@ import {
     AuthenticationError,
 } from "./errors.js";
 import ICAL from "ical.js";
-import { config } from "./config.js";
+import { createConfiguration } from "./config.js";
 import { createDatabase } from "./db/db.js";
 import { createCronService } from "./cron.js";
 import { createUtils } from "./utils/utils.js";
 import { createLogger } from "./utils/logger.js";
 import { createValidators } from "./utils/validators.js";
-import { createCalendar } from "./api/calendar/model.js";
-import { createSettings } from "./api/settings/model.js";
+import { createCalendarsRepository } from "./calendars/calendars.repository.js";
+import { createSettingsRepository } from "./settings/settings.repository.js";
 import { createAuthMiddleware } from "./api/auth/middleware.js";
 import { createCalendarService } from "./api/calendar/service.js";
 
@@ -25,6 +25,7 @@ export function createContext(customConfig = {}) {
         throw new ConfigurationError("customConfig must be an object");
     }
 
+    const config = createConfiguration();
     const finalConfig = {
         ...config,
         ...customConfig,
@@ -33,7 +34,7 @@ export function createContext(customConfig = {}) {
     const icalLibrary = customConfig.ICAL || ICAL;
 
     const logger = createLogger("calendar");
-    const db = finalConfig.database?.instance || createDatabase(finalConfig.db);
+    const db = createDatabase(finalConfig.database.filename);
     const errors = {
         TimeoutError,
         NotFoundError,
@@ -47,8 +48,8 @@ export function createContext(customConfig = {}) {
     const utils = createUtils({ logger, config: finalConfig, errors });
     const validators = createValidators({ errors, utils });
     const models = {
-        calendar: createCalendar({ db, errors, utils }),
-        settings: createSettings({ db, errors }),
+        calendar: createCalendarsRepository(db.orm),
+        settings: createSettingsRepository(db.orm),
     };
 
     const middleware = {

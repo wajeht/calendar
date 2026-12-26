@@ -122,9 +122,18 @@ export function createCalendarRouter(dependencies = {}) {
             throw new NotFoundError("Calendar");
         }
 
-        const updateData = { ...req.body };
+        validators.validateCalendarUpdate(req.body);
 
-        validators.validateCalendarUpdate(updateData);
+        const updateData = Object.fromEntries(
+            ["name", "url", "color", "visible_to_public", "show_details_to_public"]
+                .filter((field) => req.body[field] !== undefined)
+                .map((field) => [field, req.body[field]]),
+        );
+        if (Object.keys(updateData).length === 0) {
+            throw new ValidationError({
+                general: "At least one field must be provided for update",
+            });
+        }
 
         if (updateData.name !== undefined) {
             updateData.name = utils.sanitizeString(updateData.name);

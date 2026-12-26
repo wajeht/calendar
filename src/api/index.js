@@ -25,16 +25,15 @@ export function createGeneralRouter(dependencies = {}) {
 
     router.get("/healthz", async (_req, res) => {
         try {
-            const dbHealth = await db.healthCheck();
+            db.sqlite.query("SELECT 1").get();
             const health = {
-                status: dbHealth.healthy ? "healthy" : "unhealthy",
+                status: "healthy",
                 timestamp: new Date().toISOString(),
                 uptime: process.uptime(),
-                database: dbHealth,
+                database: { healthy: true },
             };
 
-            const statusCode = dbHealth.healthy ? 200 : 503;
-            res.status(statusCode).json(health);
+            res.json(health);
         } catch (error) {
             res.status(503).json({
                 status: "unhealthy",

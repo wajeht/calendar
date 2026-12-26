@@ -733,7 +733,7 @@ export function createCalendarService(dependencies = {}) {
 
     async function refetchAllCalendars() {
         const startTime = Date.now();
-        const calendars = await models.calendar.getAll({ includeEvents: false });
+        const calendars = await models.calendar.getSummaries();
 
         const results = Array.from({ length: calendars.length });
         let totalEvents = 0;
@@ -781,7 +781,7 @@ export function createCalendarService(dependencies = {}) {
     }
 
     async function exportCalendars() {
-        const calendars = await models.calendar.getAll({ includeEvents: false });
+        const calendars = await models.calendar.getSummaries();
 
         logger.info("exported calendars", { count: calendars.length });
 
