@@ -21,15 +21,11 @@ Thank you for your interest in contributing! This guide will help you get starte
 
 3. **Install** dependencies:
     ```bash
-    npm install
+    bun install
     ```
-4. **Set up** the database:
+4. **Start** development server:
     ```bash
-    npm run db:migrate:latest
-    ```
-5. **Start** development server:
-    ```bash
-    npm run dev
+    bun run dev
     ```
 
 ## 📋 Development Workflow
@@ -116,124 +112,61 @@ Then create a Pull Request on GitHub.
 
 ## 📝 Code Style
 
-### Frontend (Vue.js)
+### Frontend (Vue)
 
-```javascript
-// Use Composition API with <script setup>
-<script setup>
-    import {(ref, computed)} from 'vue' const count = ref(0) const doubled = computed(() =>
-    count.value * 2)
-</script>;
+```vue
+<script setup lang="ts">
+import { computed, ref } from "vue";
 
-// Use kebab-case for component files
-// MyComponent.vue, not myComponent.vue
-
-// Use camelCase for variables and functions
-const userName = ref("");
-const fetchUserData = () => {};
+const props = defineProps<{ step: number }>();
+const count = ref(0);
+const doubled = computed(() => count.value * 2);
+</script>
 ```
 
-### Backend (Node.js)
+- Name components in PascalCase, such as `ModalEvent.vue`.
+- Put shared logic in `src/vue/composables/`, and calls to the server in `src/vue/api.ts`.
 
-```javascript
-// Use ES modules
-import express from "express";
+### Backend (Bun)
 
-// Use async/await
-async function fetchCalendar(url) {
-    try {
-        const response = await fetch(url);
-        return await response.text();
-    } catch (error) {
-        throw new CalendarFetchError(error.message);
-    }
-}
-
-// Use dependency injection
-export function createService(dependencies = {}) {
-    const { logger, models } = dependencies;
-    // ...
+```ts
+export function createFeedService(calendars: CalendarsRepository): FeedService {
+    return {
+        async get(id) {
+            const calendar = await calendars.getById(id);
+            if (!calendar) throw new NotFoundError("Calendar");
+            return calendar;
+        },
+    };
 }
 ```
+
+- Pass dependencies to `create…` functions, and connect them in `src/context.ts`.
+- Validate input with a Zod schema.
+- Throw an error from `src/errors.ts` when the client should see the message.
 
 ### General Guidelines
 
-- **2 spaces** for indentation
-- **Semicolons** required
-- **Single quotes** for strings
-- **Trailing commas** in objects/arrays
-- **Descriptive variable names**
-- **JSDoc comments** for functions
+- `bun run format` formats the code, and `bun run lint` finds problems.
+- Use descriptive names.
+- Write a comment for what the code cannot say itself.
 
 ## 🧪 Testing
 
-### Running Tests
-
 ```bash
-npm test              # Run all tests
-npm run test:watch    # Watch mode
+bun run test           # Run all tests
+bun run test:watch     # Watch mode
+bun run test:browser   # Test the built app in Chromium
 ```
 
-### Writing Tests
-
-```javascript
-// API tests (using Vitest + custom test server)
-import { describe, it, beforeAll, afterAll, expect } from "bun:test";
-import { createTestServer, setupAuthenticatedServer } from "../../utils/test-utils.js";
-
-describe("Calendar API", () => {
-    let testServer;
-
-    beforeAll(async () => {
-        // For authenticated routes
-        testServer = await setupAuthenticatedServer();
-        await testServer.cleanDatabase();
-    });
-
-    afterAll(async () => {
-        if (testServer) {
-            await testServer.stop();
-        }
-    });
-
-    it("should create calendar", async () => {
-        const response = await testServer.post("/api/calendars", {
-            name: "Test Calendar",
-            url: "https://example.com/calendar.ics",
-        });
-
-        expect(response.status).toBe(201);
-        expect(response.body.success).toBe(true);
-    });
-
-    it("should handle authentication", async () => {
-        // Test without auth
-        await testServer.logout();
-        const response = await testServer.get("/api/calendars");
-        expect(response.status).toBe(200);
-
-        // Test with auth
-        await testServer.login();
-        const authResponse = await testServer.get("/api/calendars");
-        expect(authResponse.status).toBe(200);
-    });
-});
-```
-
-**Test utilities available:**
-
-- `createTestServer()` - Basic test server
-- `setupAuthenticatedServer()` - Pre-authenticated test server
-- `testServer.login()` / `testServer.logout()` - Auth helpers
-- `testServer.cleanDatabase()` - Reset test data
+The [development guide](./development.md#-testing) shows how to write a test.
 
 ## 🚨 Pull Request Guidelines
 
 ### Before Submitting
 
 - [ ] Code follows project style
-- [ ] Tests pass: `npm test`
-- [ ] Code is formatted: `npm run format`
+- [ ] All checks pass: `bun run check`
 - [ ] No console.log statements left
 - [ ] Database migrations work properly
 - [ ] Documentation updated if needed
@@ -278,7 +211,7 @@ Include:
 - **Steps to reproduce**
 - **Expected behavior**
 - **Actual behavior**
-- **Environment** (OS, browser, Node version)
+- **Environment** (OS, browser, Bun version)
 - **Screenshots** if applicable
 
 ### Feature Requests

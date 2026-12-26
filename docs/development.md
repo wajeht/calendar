@@ -2,271 +2,149 @@
 
 ## Prerequisites
 
-- **Node.js** 26.1+
-- **npm** or **yarn**
-- **SQLite3** (for database)
+- [Bun](https://bun.sh) in the version from [`.bun-version`](../.bun-version)
+- Docker, only to build the image
+
+Bun runs the server, bundles the client, runs the tests, and formats and lints the code. You do not
+need Node.js or npm.
 
 ## Quick Start
 
 ```bash
-# Clone the repository
 git clone https://github.com/wajeht/calendar.git
 cd calendar
-
-# Install dependencies (lifecycle scripts are blocked by .npmrc for supply-chain safety)
-npm install
-
-# Build the one allowed native module
-npm rebuild better-sqlite3 --ignore-scripts=false
-
-# Set up database
-npm run db:migrate:latest
-
-# Start development server
-npm run dev
+bun install
+cp .env.example .env   # Set APP_PORT to a port that you can use, such as 3000
+bun run dev
 ```
 
-The app will be available at `http://localhost:3000`
+The app is available at `http://localhost:3000` (port 80 without `APP_PORT`). The first start creates
+the database. The page updates when you change a component, and the server restarts when you change
+the server.
 
 ## 🏗️ Project Structure
 
 ```
 src/
-├── api/                    # Express.js API routes
-│   ├── auth/              # Authentication routes & middleware
-│   ├── calendar/          # Calendar CRUD & iCal processing
-│   └── settings/          # App configuration routes
-├── db/                    # Database layer
-│   ├── migrations/        # Knex.js migrations
-│   └── sqlite/           # SQLite database files
-├── vue/                   # Vue.js frontend
-│   ├── components/        # Reusable UI components
-│   ├── composables/       # Vue composition functions
-│   ├── pages/            # Page components
-│   └── router.js         # Vue Router config
-├── utils/                 # Shared utilities
-├── app.js                # Express app setup
-├── server.js             # Server entry point
-├── cron.js               # Background sync jobs
-└── config.js             # App configuration
+├── server.ts          # Starts and stops the server, and runs `calendar reset-password`
+├── dev.ts             # The same server, with the client from the Bun development server
+├── app.ts             # Hono app: middleware, routes, and the client files
+├── context.ts         # Creates the services and connects them
+├── config.ts          # Reads the environment variables
+├── cron.ts            # Refreshes the calendars on a schedule
+├── auth/              # Password, sessions, and captcha
+├── calendars/         # Calendars, iCal parsing, and event privacy
+├── feed/              # The iCal feed that combines calendars
+├── settings/          # Schedule, theme, and feed settings
+├── db/                # Drizzle schema and migrations
+├── test/              # Test server and setup
+└── vue/               # Vue client
+    ├── components/
+    ├── composables/
+    ├── utils/
+    ├── api.ts         # Calls the server
+    └── types.ts       # Data types, based on the types of the server
+tools/bun/             # Bun plugins for Vue and Tailwind CSS
+build.ts               # Bundles the client and compiles the executable
 ```
 
-## 🔧 Available Scripts
+A feature directory has its routes (`*.routes.ts`), the Zod schemas for their input
+(`*.schema.ts`), its database queries (`*.repository.ts`), and its logic (`*.service.ts`). Tests are
+next to the code as `*.test.ts`.
 
-### Development
+## 🔧 Scripts
 
-```bash
-npm run dev              # Start both Vue & Express in watch mode
-npm run dev:server       # Start only Express server with --watch
-npm run dev:vue          # Start only Vite dev server
-npm run dev:serve        # Build Vue & watch + start Express
-```
-
-### Production
-
-```bash
-npm run build            # Build Vue.js for production
-npm start                # Start production server
-```
-
-### Database
-
-```bash
-npm run db:migrate:latest    # Run latest migrations
-npm run db:migrate:rollback  # Rollback last migration
-npm run db:migrate:make      # Create new migration
-npm run db:reset:password    # Reset app password
-```
-
-### Testing
-
-```bash
-npm test                 # Run tests once
-npm run test:watch       # Run tests in watch mode
-```
-
-### Linting & Formatting
-
-```bash
-npm run lint:check       # Check for lint issues
-npm run lint             # Fix lint issues
-npm run format:check     # Check formatting
-npm run format           # Fix formatting
-```
-
-### Utilities
-
-```bash
-npm run rmds            # Remove .DS_Store files
-```
+| Script                         | What it does                                           |
+| ------------------------------ | ------------------------------------------------------ |
+| `bun run dev`                  | Starts the development server                          |
+| `bun run build`                | Builds `dist/calendar`, one executable with the client |
+| `bun run start`                | Runs `dist/calendar` in production mode                |
+| `bun run check`                | Runs every check that CI runs                          |
+| `bun run typecheck`            | Checks the types of the server and the client          |
+| `bun run lint`                 | Reports lint problems                                  |
+| `bun run format`               | Formats the code                                       |
+| `bun run test`                 | Runs the tests                                         |
+| `bun run test:watch`           | Runs the tests again after each change                 |
+| `bun run test:browser:install` | Installs Chromium for the browser tests                |
+| `bun run test:browser`         | Builds the executable and tests it in Chromium         |
+| `bun run db:generate`          | Writes a migration for the changes in the schema       |
+| `bun run db:migrate`           | Applies the migrations without starting the server     |
+| `bun run db:reset:password`    | Removes the password, so you can choose a new one      |
 
 ## 🗄️ Database
 
-Uses **SQLite** with **Knex.js** for migrations and query building.
+The database is one SQLite file, `src/db/sqlite/db.sqlite`. `DATA_DIR` changes the directory.
 
-**Key tables:**
+To change the schema:
 
-- `calendars` - Calendar sources and settings
-- `settings` - App configuration (passwords, cron settings)
+1. Edit `src/db/schema.ts`.
+2. Run `bun run db:generate -- --name add_new_feature`.
+3. Read the new file in `src/db/migrations/`, and commit it.
 
-**Migration workflow:**
-
-```bash
-# Create new migration
-npm run db:migrate:make add_new_feature
-
-# Edit migration file in src/db/migrations/
-# Run migration
-npm run db:migrate:latest
-```
-
-## 🎨 Frontend Development
-
-**Tech Stack:**
-
-- **Vue.js 3** with Composition API
-- **Vue Router** for routing
-- **Tailwind CSS** for styling
-- **FullCalendar.js** for calendar UI
-- **Vite** for build tooling
-
-**Key patterns:**
-
-- Use composables for shared logic (`useAuth`, `useCalendar`, `useSettings`)
-- Components follow Vue 3 `<script setup>` syntax
-- API calls centralized in `src/vue/api.js`
-- Reactive state management with `ref()` and `reactive()`
-
-## 🔙 Backend Development
-
-**Tech Stack:**
-
-- **Express.js 5** with ES modules
-- **Better-SQLite3** for database
-- **ICAL.js** for calendar parsing
-- **node-cron** for background sync
-- **Helmet** & security middleware
-
-**Key patterns:**
-
-- Dependency injection for services and models
-- Custom error classes with proper HTTP status codes
-- Middleware for authentication and validation
-- Service layer for business logic
+The server applies new migrations when it starts.
 
 ## 🧪 Testing
 
-Tests use **Vitest** and **Supertest**:
-
 ```bash
-# Run specific test file
-npm test auth.test.js
-
-# Test with coverage
-npm test -- --coverage
+bun test                       # All tests, except the browser tests
+bun test src/calendars         # One directory
+bun test --coverage
 ```
 
-**Test structure:**
+The tests use a database in memory, and call the app without a network port:
 
-- API route tests in `src/api/**/*.test.js`
-- Test utilities in `src/utils/test-utils.js`
-- Tests use in-memory SQLite database
+```ts
+import { describe, expect, it } from "bun:test";
+
+import { setupTestServer } from "../test/test-server.js";
+
+describe("calendars", () => {
+    const server = setupTestServer({ authenticated: true });
+
+    it("creates a calendar", async () => {
+        const response = await server.post("/api/calendars", {
+            name: "Work",
+            url: "https://example.com/work.ics",
+        });
+        expect(response.status).toBe(201);
+    });
+});
+```
 
 ## 🔍 Debugging
 
-**Server-side:**
-
 ```bash
-# Debug mode with inspect
-node --inspect --watch ./src/server.js
-
-# Environment variables
-DEBUG=calendar:* npm run dev
+APP_ENV=development bun --inspect src/dev.ts
 ```
 
-**Client-side:**
-
-- Vue DevTools browser extension
-- Console logs in development mode
-- Network tab for API debugging
+The client logs to the browser console in development. The server logs JSON, one line for each
+request.
 
 ## 🚀 Deployment
 
-**Build process:**
+`docker build .` creates an image with the executable. Mount a directory at
+`/usr/src/app/src/db/sqlite` to keep the database, and make it writable for user 1000.
+
+To reset the password in a running container:
 
 ```bash
-npm run build           # Build frontend assets
-npm run db:prepare:prod # Run production migrations
-npm start              # Start production server
+docker exec <container> calendar reset-password
 ```
 
-**Environment variables:**
+[`src/config.ts`](../src/config.ts) lists the environment variables. These are the important ones:
 
-```bash
-NODE_ENV=production
-PORT=3000
-DATABASE_URL=./src/db/sqlite/db.sqlite
-APP_SECRET=your-session-secret
-```
-
-## 📦 Adding Dependencies
-
-**Frontend dependencies:**
-
-```bash
-npm install package-name
-# Import in Vue components or main.js
-```
-
-**Backend dependencies:**
-
-```bash
-npm install package-name
-# Import in Node.js files
-```
-
-**Development dependencies:**
-
-```bash
-npm install -D package-name
-```
-
-## 🔧 Configuration
-
-**Key config files:**
-
-- `package.json` - Scripts and dependencies
-- `vite.config.js` - Frontend build config
-- `src/config.js` - App configuration
-- `src/db/knexfile.js` - Database config
-- `tailwind.config.js` - CSS framework config
+| Variable                                 | Default                   | Purpose                              |
+| ---------------------------------------- | ------------------------- | ------------------------------------ |
+| `SESSION_SECRET`                         | Required in production    | Signs the sessions                   |
+| `APP_PORT`                               | `80`                      | Port of the server                   |
+| `DATA_DIR`                               | `src/db/sqlite`           | Directory of the database            |
+| `CAP_SITE_KEY`, `CAP_SECRET`             | Off                       | Asks for a captcha before signing in |
+| `CORS_ORIGIN`                            | Off                       | Lets another site call the API       |
+| `RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_MS` | 1000 requests, 15 minutes | Limits the requests from one address |
 
 ## 🐛 Common Issues
 
-**Database locked:**
-
-```bash
-# Stop all processes and restart
-npm run dev
-```
-
-**Port already in use:**
-
-```bash
-# Kill process on port 3000
-lsof -ti:3000 | xargs kill
-```
-
-**Build errors:**
-
-```bash
-# Clear node_modules and reinstall
-rm -rf node_modules package-lock.json
-npm install
-```
-
-**Calendar not fetching:**
-
-- Check CORS settings for iCal URLs
-- Verify URL returns valid iCal format
-- Check server logs for fetch errors
+- **`EACCES` or a port in use:** set another `APP_PORT` in `.env`.
+- **A calendar has no events:** check that its URL returns iCal data, and read the server log for the
+  reason.
+- **A missing or outdated package:** run `rm -rf node_modules && bun install`.
