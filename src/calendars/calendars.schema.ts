@@ -67,16 +67,14 @@ const calendarUrl = z
     });
 
 /** An empty color means that the user did not choose one. */
-const color = z
-    .union(
-        [
-            z.string().regex(/^#[0-9a-f]{6}$/i),
-            z.literal("").transform(() => undefined),
-            z.null().transform(() => undefined),
-        ],
-        { error: "Color must be a valid hex color (e.g., #447dfc)" },
-    )
-    .optional();
+const color = z.preprocess(
+    (value) => value || undefined,
+    z
+        .stringFormat("hex-color", /^#[0-9a-f]{6}$/i, {
+            error: "Color must be a valid hex color (e.g., #447dfc)",
+        })
+        .optional(),
+);
 
 function flag(name: string) {
     return z

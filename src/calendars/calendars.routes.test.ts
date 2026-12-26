@@ -67,6 +67,42 @@ describe("Calendar", () => {
             expect(response.body.message).toBeTruthy();
         });
 
+        it("should report every invalid field", async () => {
+            const response = await server.post("/api/calendars", {
+                name: "  ",
+                url: "ftp://example.com/calendar.ics",
+                color: "red",
+                visible_to_public: "yes",
+            });
+
+            expect(response.status).toBe(400);
+            expect(response.body.errors).toEqual({
+                name: "Calendar name is required",
+                url: "Invalid calendar URL format. Supported protocols: http://, https://, webcal://",
+                color: "Color must be a valid hex color (e.g., #447dfc)",
+                visible_to_public: "visible_to_public must be a boolean value or 0/1",
+            });
+        });
+
+        it("should remove HTML from the name and ignore unknown fields", async () => {
+            const response = await server.post("/api/calendars", {
+                name: " <b>Holidays</b> ",
+                url: "https://example.com/holidays.ics",
+                color: "",
+                ical_data: "BEGIN:VCALENDAR",
+            });
+
+            expect(response.status).toBe(201);
+            expect(response.body.data).toMatchObject({ name: "Holidays", ical_data: null });
+            expect(response.body.data.color).toMatch(/^#[0-9a-f]{6}$/);
+
+            const { id } = response.body.data;
+            const empty = await server.put(`/api/calendars/${id}`, { events: [] });
+            expect(empty.body.errors).toEqual({
+                general: "At least one field must be provided for update",
+            });
+        });
+
         it("should reject duplicate calendar URL", async () => {
             const calendarData = {
                 name: "Duplicate Calendar",
