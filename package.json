@@ -46,7 +46,7 @@
         "@fullcalendar/timegrid": "7.0.0-rc.0",
         "@fullcalendar/vue3": "7.0.0-rc.0",
         "@hono/bun": "1.0.3",
-        "@hono/zod-validator": "0.9.2",
+        "@hono/zod-validator": "0.9.3",
         "drizzle-orm": "0.45.4",
         "hono": "5.0.6",
         "ical.js": "2.2.1",
