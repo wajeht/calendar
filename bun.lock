@@ -15,7 +15,7 @@
         "@hono/bun": "1.0.3",
         "@hono/zod-validator": "0.9.3",
         "drizzle-orm": "0.45.4",
-        "hono": "5.0.6",
+        "hono": "5.0.7",
         "ical.js": "2.2.1",
         "vue": "3.5.48",
         "zod": "4.6.7",
@@ -264,7 +264,7 @@
 
     "graceful-fs": ["graceful-fs@4.2.12", "", {}, "sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw=="],
 
-    "hono": ["hono@5.0.6", "", {}, "sha512-1mYlei4WmYX7vg/+hN1Ok4MLmC2U6quQBOG4xBfwVIuAzmfWMckdF8N7oNqRNZrsGLF7iuhMvvxt660gf/C5SQ=="],
+    "hono": ["hono@5.0.7", "", {}, "sha512-YZ0M/t5liB3gN9ik2qzVucEixBVRT/Yv3RL4WrQH+LHD1Bkxk3GKaHJ+eAj+4LtLq+2rA1Ce2tsaO2pNW3e5nQ=="],
 
     "ical.js": ["ical.js@2.2.1", "", {}, ""],
 
